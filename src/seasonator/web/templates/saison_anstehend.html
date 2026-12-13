@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% block title %}Saison · Seasonator{% endblock %}
+{% block content %}
+{% macro guard(leg, action) %}{% set g = guards.get((leg.symbol, leg.guard)) if leg.guard %}{% if not g %}–{% elif not g.as_of %}<span class="muted">keine Daten</span>{% elif g.warning %}<span class="badge guard-badge" title="Stand {{ g.as_of.strftime('%d.%m.%Y') }}">Warnung{% if g.since %} seit {{ g.since.strftime('%d.%m.') }}{% endif %}</span> <span class="small">{{ 'laut Regel nicht kaufen' if action == 'Kauf' else 'laut Regel verkaufen' }}</span>{% else %}<span class="muted" title="Stand {{ g.as_of.strftime('%d.%m.%Y') }}">keine Warnung</span>{% endif %}{% endmacro %}
+<div class="page-head">
+  <div>
+    <h1>Saison</h1>
+    <p class="subtitle">Saisonale Anlage, getrennt vom Trading: was in den nächsten {{ horizon }} Tagen zu kaufen und zu verkaufen ist.</p>
+  </div>
+</div>
+{% include "_saison_tabs.html" %}
+
+{% if not plans %}
+<div class="card empty-state">
+  <h2>Keine Strategie verfolgt</h2>
+  {% if saved_count %}
+  <p>Markiere unter <a href="saison/gespeichert">Gespeicherte Strategien</a> die Strategie, nach der du handelst („Verfolgen“). Dann stehen hier ihre nächsten Käufe und Verkäufe.</p>
+  <a class="button" href="saison/gespeichert">Strategie auswählen</a>
+  {% else %}
+  <p>Noch keine Strategie gespeichert. Plane eine unter <a href="saison/strategie">Strategie planen</a>, speichere sie und markiere sie unter „Gespeicherte Strategien“ zum Verfolgen.</p>
+  <a class="button" href="saison/strategie">Strategie planen</a>
+  {% endif %}
+</div>
+{% else %}
+<div class="cols">
+  <div class="col-main">
+    <section class="card">
+      <h2>Nächste Käufe und Verkäufe <span class="muted">· {% for p in plans %}„{{ p.name }}“{{ ', ' if not loop.last }}{% endfor %}</span></h2>
+      {% if events %}
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th class="left">Datum</th><th class="left">Aktion</th><th class="left">Wert</th><th class="left">Strang</th><th title="Anteil am Konto: Anteil der Position × Anteile der übergeordneten Stränge">Anteil vom Konto</th><th class="left">Ausstiegsregeln</th><th class="left" title="Stand des Crash-Schutzes der Position (nur bei Käufen)">Crash-Schutz</th>{% if plans|length > 1 %}<th class="left">Strategie</th>{% endif %}</tr></thead>
+          <tbody>
+          {% for e in events %}
+            <tr>
+              <td class="left nowrap">{{ e.day.strftime('%d.%m.%Y') }}{% if e.day == today %} <span class="badge">heute</span>{% endif %}</td>
+              <td class="left"><span class="status status-{{ 'aktiv' if e.action == 'Kauf' else 'geschlossen' }}">{{ e.action }}</span></td>
+              <td class="left"><a href="{{ href(e.leg) }}" title="Saisonalität dieses Zeitraums ansehen"><strong>{{ e.symbol }}</strong></a></td>
+              <td class="left">{{ e.path.rsplit(' › ', 1)[0] if ' › ' in e.path else 'Konto' }}</td>
+              <td>{{ (e.weight * 100)|de(0) }} %</td>
+              <td class="left">{{ exits(e.leg) or 'ohne' }}</td>
+              <td class="left">{{ guard(e.leg, 'Kauf') if e.action == 'Kauf' else '–' }}</td>
+              {% if plans|length > 1 %}<td class="left">{{ e.strategy }}</td>{% endif %}
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">Kauf am ersten Werktag ab dem Einstiegsdatum, Verkauf am letzten Werktag bis zum Ausstiegsdatum (wie in der Simulation). Börsenfeiertage sind nicht berücksichtigt. Crash-Schutz: Stand zum letzten Handelsschluss; laut Regel wird am nächsten Handelstag zum Schluss gehandelt.</p>
+      {% else %}
+      <p class="empty">In den nächsten {{ horizon }} Tagen steht kein Kauf oder Verkauf an.</p>
+      {% endif %}
+    </section>
+  </div>
+  <div class="col-side">
+    <section class="card">
+      <h2>Laufende Saisonpositionen</h2>
+      {% if held %}
+      <ul class="link-list">
+        {% for h in held %}
+        <li><a href="{{ href(h.leg) }}"><strong>{{ h.symbol }}</strong></a> <span class="muted">{{ (h.weight * 100)|de(0) }} % · seit {{ h.since.strftime('%d.%m.') }}, Verkauf {{ h.until.strftime('%d.%m.%Y') }}</span>{% if h.leg.guard %}<br><span class="small">Crash-Schutz: {{ guard(h.leg, 'Halten') }}</span>{% endif %}</li>
+        {% endfor %}
+      </ul>
+      <p class="muted">Laut Plan; ob du tatsächlich gekauft hast, weiß Seasonator nicht.</p>
+      {% else %}
+      <p class="empty">Laut Plan gerade keine Position.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endif %}
+{% endblock %}

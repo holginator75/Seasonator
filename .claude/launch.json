@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "seasonator-web",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
+      "runtimeArgs": ["-m", "seasonator", "--daten", "data", "--kein-browser", "--port", "8765"],
+      "port": 8765,
+      "autoPort": false
+    }
+  ]
+}

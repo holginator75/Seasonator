@@ -1,0 +1,341 @@
+{% extends "base.html" %}
+{% block title %}Saison-Strategie · Seasonator{% endblock %}
+{% block content %}
+{% macro pct(v, digits=1) %}{% if v is none %}–{% else %}<span class="{{ 'pos' if v > 0 else ('neg' if v < 0) }}">{{ v|de(digits) }} %</span>{% endif %}{% endmacro %}
+{% macro day(d) %}{{ d.strftime('%d.%m.%Y') if d else '–' }}{% endmacro %}
+{% macro md(x) %}{{ '%02d.%02d.'|format(x[1], x[0]) if x else '' }}{% endmacro %}
+
+{# Editor: ein Knoten je Baustein. Jeder Knoten liefert alle Felder k, n, p, w, v, b, a, s, t, r, e, z, h, c genau einmal,
+   damit die Listen im Query-String gleich lang bleiben. p und c setzt das Skript beim Absenden. #}
+{% macro node(n) %}
+{% if n.k == 'g' %}
+<fieldset class="node strand">
+  <input type="hidden" name="k" value="g"><input type="hidden" name="p" value="{{ n.p }}"><input type="hidden" name="w" value=""><input type="hidden" name="s" value=""><input type="hidden" name="t" value=""><input type="hidden" name="r" value=""><input type="hidden" name="e" value=""><input type="hidden" name="z" value=""><input type="hidden" name="h" value=""><input type="hidden" name="c" value="">
+  <div class="strand-head">
+    <label>Strang <input name="n" value="{{ n.n }}" size="12" placeholder="z. B. Strang 1" required></label>
+    <label>Anteil am übergeordneten (%) <input name="a" value="{{ n.a }}" size="5" placeholder="100" inputmode="decimal"></label>
+    <label>Beginn <input name="v" value="{{ n.v }}" size="7" placeholder="dauerhaft"></label>
+    <label>Ende <input name="b" value="{{ n.b }}" size="7" placeholder="dauerhaft"></label>
+    <button type="button" class="icon" title="Strang mit Inhalt entfernen" onclick="removeNode(this)">×</button>
+  </div>
+  <div class="children">{% for c in n.children %}{{ node(c) }}{% endfor %}</div>
+  <div class="node-actions">
+    <button type="button" class="secondary small-btn" onclick="addNode(this, 'tpl-position')">+ Position</button>
+    <button type="button" class="secondary small-btn" onclick="addNode(this, 'tpl-strand')">+ Unterstrang</button>
+  </div>
+</fieldset>
+{% else %}
+<div class="node position">
+  <input type="hidden" name="k" value="p"><input type="hidden" name="n" value=""><input type="hidden" name="p" value="{{ n.p }}">
+  <label>Wert <input name="w" value="{{ n.w }}" list="symbols" size="9" placeholder="SXR8" autocomplete="off"></label>
+  <label>Einstieg <input name="v" value="{{ n.v }}" size="7" placeholder="01.11."></label>
+  <label>Ausstieg <input name="b" value="{{ n.b }}" size="7" placeholder="30.04."></label>
+  <label>Anteil (%) <input name="a" value="{{ n.a }}" size="5" placeholder="100" inputmode="decimal"></label>
+  <label title="Stop Loss in % unter dem Einstiegskurs, leer = ohne">Stop (%) <input name="s" value="{{ n.s }}" size="4" placeholder="–" inputmode="decimal"></label>
+  <label title="Take-Profit: Verkauf bei so viel % Gewinn ab Einstiegskurs, leer = ohne">Ziel (%) <input name="t" value="{{ n.t }}" size="4" placeholder="–" inputmode="decimal"></label>
+  <label title="Trailing Stop in % unter dem Hoch seit Einstieg, leer = ohne">Trailing (%) <input name="r" value="{{ n.r }}" size="4" placeholder="–" inputmode="decimal"></label>
+  <label title="Break-even-Stop: ab so viel % Gewinn liegt der Stop auf dem Einstiegskurs, leer = ohne">Break-even (%) <input name="e" value="{{ n.e }}" size="4" placeholder="–" inputmode="decimal"></label>
+  <label title="Zeit-Stop: Verkauf, wenn die Position nach so vielen Handelstagen nicht im Plus liegt, leer = ohne">Zeit-Stop (Tage) <input name="z" value="{{ n.z }}" size="4" placeholder="–" inputmode="numeric"></label>
+  <label title="Crash-Schutz: bei Warnung nicht kaufen bzw. am nächsten Handelstag verkaufen, nach Entwarnung wieder kaufen">Crash-Schutz <select name="h"><option value="">ohne</option>{% for key, text in guard_modes.items() %}<option value="{{ key }}"{{ ' selected' if n.h == key }}>{{ text }}</option>{% endfor %}</select></label>
+  <input type="hidden" name="c" value="{{ n.c }}">
+  {% set chosen = (n.c or '').split(',') %}
+  <fieldset class="chip-group cycle-pick" title="Jahre im US-Wahlzyklus, in denen die Position gekauft wird (Jahr des Einstiegs); in den übrigen Jahren bleibt der Anteil Geld. Keine Auswahl = alle Jahre">
+    <legend>Wahlzyklus</legend>
+    {% for ph in phases_all %}<label class="chip" title="{{ ph.label }}: {{ ph.hint }}"><input type="checkbox" class="cycle-box" value="{{ ph.key }}" aria-label="{{ ph.label }}" {{ 'checked' if not n.c or ph.key in chosen }}> {{ ph.short }}</label>{% endfor %}
+  </fieldset>
+  <button type="button" class="icon" title="Position entfernen" aria-label="Position entfernen" onclick="removeNode(this)">×</button>
+</div>
+{% endif %}
+{% endmacro %}
+
+<div class="page-head">
+  <div>
+    <h1>Saison</h1>
+    <p class="subtitle">Jahresplan zusammenstellen: welcher Anteil von wann bis wann (jedes Jahr) in welchem Wert liegt. Alles in EUR.</p>
+  </div>
+</div>
+{% include "_saison_tabs.html" %}
+
+{% if saved_name %}<div class="card"><p>Gespeichert als <strong>{{ saved_name }}</strong>. Unter <a href="saison/gespeichert">Gespeicherte Strategien</a> kannst du sie verfolgen; dann erscheinen ihre Käufe und Verkäufe unter „Anstehend“.</p></div>{% endif %}
+{% if taken_over %}<div class="card taken-over"><p>Aus der Saisonalität übernommen: <strong>{{ taken_over }}</strong>. Die Strategie ist neu berechnet, aber <strong>noch nicht gespeichert</strong>{% if template_name %} – unten unter „{{ template_name }}“ speichern, um die gespeicherte Fassung zu ersetzen{% endif %}.</p></div>{% endif %}
+
+<datalist id="symbols">{% for w in watchlist %}<option value="{{ w.symbol }}">{{ w.name }}</option>{% endfor %}</datalist>
+<template id="tpl-position">{{ node({'k': 'p', 'n': '', 'p': '', 'w': '', 'v': '', 'b': '', 'a': '', 's': '', 't': '', 'r': '', 'e': '', 'z': '', 'h': '', 'c': '', 'children': []}) }}</template>
+<template id="tpl-strand">{{ node({'k': 'g', 'n': '', 'p': '', 'w': '', 'v': '', 'b': '', 'a': '', 's': '', 'children': []}) }}</template>
+
+<form class="card" method="get" action="saison/strategie" id="strategy-form">
+  <h2>Aufbau</h2>
+  <details class="help">
+    <summary>So funktionieren Stränge</summary>
+    <p>Ein <strong>Strang</strong> bekommt einen Anteil am übergeordneten Strang (oben: am Konto) und führt danach sein eigenes Geld. Verkaufserlöse seiner Positionen bleiben im Strang. Eine <strong>Position</strong> legt einen Anteil ihres Strangs für einen Zeitraum in einen Wert.</p>
+    <p>Ohne Beginn und Ende besteht ein Strang dauerhaft. Mit Zeitraum wird er jedes Jahr zu Beginn mit seinem Anteil gefüllt und am Ende aufgelöst, sein Geld fließt zurück. So teilt sich ein Strang zeitweise auf: z. B. „Strang 1“ (66,7 % des Kontos, dauerhaft) mit den Untersträngen „1a“ und „1b“ (je 50 %, 01.01.–31.07.) und danach Gold (100 % von Strang 1, 01.08.–30.09.).</p>
+  </details>
+  <details class="help">
+    <summary>Crash-Schutz je Position</summary>
+    <p>Schützt eine Position vor langen Bärenmärkten. Bei Warnung wird <strong>nicht gekauft</strong> bzw. am nächsten Handelstag zum Schluss <strong>verkauft</strong>, das Geld bleibt im Strang. Endet die Warnung noch im Zeitraum, wird wieder gekauft. Hat vorher ein Stop oder ein Ziel ausgelöst, bleibt die Position bis zum nächsten Jahr geschlossen.</p>
+    <ul>
+      <li><strong>Trend des Werts:</strong> Warnung, wenn der Kurs 2 % unter dem 200-Tage-Durchschnitt schließt, Entwarnung 2 % darüber. Schützt am stärksten, kostet aber in Aufwärtsphasen etwas Rendite (Fehlsignale, später Wiedereinstieg). Auch für Gold, Silber, Platin geeignet.</li>
+      <li><strong>Trend + Konjunktur:</strong> Warnung nur, wenn der S&amp;P 500 zum Monatsschluss unter seinem 10-Monats-Durchschnitt liegt <em>und</em> die US-Arbeitslosenquote über ihrem 12-Monats-Schnitt. Seltener (seit 1971 rund 14 % der Zeit), lässt kurze Crashs ohne Rezession durch, kostet in normalen Phasen kaum Rendite. Für Aktienwerte; nicht für Edelmetalle.</li>
+    </ul>
+    <p>Grundlage: Untersuchung mit S&amp;P 500, Nasdaq 100 und DAX seit 1971 bzw. 1988. Kein Indikator warnt verlässlich vor schnellen Crashs wie 1987 oder 2020.</p>
+  </details>
+  <div class="children" id="root-children">{% for n in nodes %}{{ node(n) }}{% endfor %}</div>
+  <div class="node-actions">
+    <button type="button" class="secondary" onclick="addNode(this, 'tpl-strand')">+ Hauptstrang</button>
+    <button type="button" class="secondary" onclick="addNode(this, 'tpl-position')">+ Position ohne Strang</button>
+    {% if not nodes %}<a class="small" href="saison/strategie?{{ example }}">Beispiel laden („Sell in May“: S&amp;P 500 im Winter, Gold im Sommer)</a>{% endif %}
+  </div>
+
+  <h2>Einstellungen</h2>
+  <div class="filters">
+    <label>Startkapital (EUR) <input name="kapital" value="{{ kapital }}" size="9" inputmode="decimal"></label>
+    <label>Zins auf freies Geld (% p. a.) <input name="zins" value="{{ zins }}" size="5" inputmode="decimal"></label>
+    <label>Kosten je Kauf/Verkauf (%) <input name="kosten" value="{{ kosten }}" size="5" inputmode="decimal"></label>
+    <label>Jahre ab <input name="jahr_von" value="{{ jahr_von }}" size="5" inputmode="numeric" placeholder="2000" title="frühestens 2000"></label>
+    <label>bis <input name="jahr_bis" value="{{ jahr_bis }}" size="5" inputmode="numeric" placeholder="heute"></label>
+    {% for key in compare_params %}
+    {% set chosen = compare_values[loop.index0] %}
+    <label title="Wert „kaufen und halten“ zum Vergleich in Kontoentwicklung, Drawdown, Kennzahlen und Jahren">Vergleich {{ loop.index }}{{ ' (kaufen und halten)' if loop.first }}
+      <select name="{{ key }}">
+        <option value="">ohne</option>
+        {% for w in watchlist %}<option value="{{ w.symbol }}" {{ 'selected' if w.symbol == chosen }}>{{ w.symbol }} · {{ w.name }}</option>{% endfor %}
+        {% if chosen and chosen not in watchlist|map(attribute='symbol')|list %}<option value="{{ chosen }}" selected>{{ chosen }}</option>{% endif %}
+      </select>
+    </label>
+    {% endfor %}
+    <label>Historie
+      <select name="historie">
+        {% for key, label in history_options.items() %}<option value="{{ key }}" {{ 'selected' if historie == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Fehlende Kurse
+      <select name="fehlend">
+        {% for key, label in missing_options.items() %}<option value="{{ key }}" {{ 'selected' if fehlend == key }}>{{ label }}</option>{% endfor %}
+      </select>
+    </label>
+    <button type="submit">Simulieren</button>
+  </div>
+</form>
+
+{% if errors %}<div class="card">{% for e in errors %}<p class="issue">{{ e }}</p>{% endfor %}</div>{% endif %}
+
+{% if result %}
+{% if result.fill_notes %}
+<div class="card fill-warning">
+  <h2>⚠ Teilweise angenommene Renditen</h2>
+  {% if fehlend != 'geld' %}<p>Für folgende Bausteine fehlen in einigen Jahren die Kurse. In diesen Jahren rechnet die Simulation mit der <strong>Ø-Rendite des Bausteins aus den Jahren mit Kursen</strong>. Das sind keine echten Ergebnisse. Kontostand, Rendite p. a., Drawdown und die Ø-Renditen der Stränge und des Kontos enthalten diese Annahmen.</p>
+  {% else %}<p>Für folgende Bausteine fehlen in einigen Jahren die Kurse; ihr Anteil blieb dort als Geld im Strang.</p>{% endif %}
+  <ul>{% for n in result.fill_notes %}<li>{{ n }}</li>{% endfor %}</ul>
+  <p class="muted">Im Jahresplan, in den Tabellen und bei den einzelnen Positionen markiert mit <span class="fill-badge">Ø angenommen</span>.</p>
+</div>
+{% endif %}
+{% if warnings %}<div class="card">{% for w in warnings %}<p class="issue">{{ w }}</p>{% endfor %}{% if shortfall %}<p class="muted">Warum weniger als geplant? Der Anteil bezieht sich auf den Wert des übergeordneten Strangs am Einstiegstag. Laufende Positionen darin entwickeln sich seit ihrem Kauf anders als der Rest. Ist eine davon besser gelaufen, macht sie inzwischen mehr als ihren geplanten Anteil aus (z. B. 67,6 % statt 66,7 %). Dann bleibt weniger freies Geld, und es wird nur dieses verwendet, ohne Kredit. Abhilfe: Positionen, die gleichzeitig laufen, in eigene Unterstränge legen. Der tatsächliche Anteil steht unten bei „Alle Positionen“.</p>{% endif %}</div>{% endif %}
+
+<h2>Ergebnis {{ day(m.start) }} – {{ day(m.end) }} <span class="muted small">{{ m.years }} Kalenderjahre</span></h2>
+<div class="kpis">
+  <div class="kpi{{ ' kpi-filled' if result.filled_years }}"><div class="label">Endwert{% if result.filled_years %} <span class="fill-badge">teils Ø angenommen</span>{% endif %}</div><div class="value">{{ m.end_value|de(0) }} €</div><div class="sub">Start {{ m.start_value|de(0) }} €</div></div>
+  <div class="kpi"><div class="label">Rendite p. a.</div><div class="value">{{ pct(m.cagr, 2) }}</div><div class="sub">gesamt {{ m.total_pct|de(0) }} %</div></div>
+  <div class="kpi"><div class="label">Ø Rendite je Kalenderjahr</div><div class="value">{{ pct(plan.total_mean, 2) }}</div><div class="sub">{% if plan.total_filled %}<span class="fill-text">{{ plan.total_filled }}</span>{% else %}{{ plan.total_note or 'volle Jahre' }}{% endif %}</div></div>
+  <div class="kpi"><div class="label">Max. Drawdown</div><div class="value neg">{{ m.max_drawdown|de(1) }} %</div><div class="sub">{{ day(m.drawdown_peak) }} → {{ day(m.drawdown_trough) }}</div></div>
+  <div class="kpi"><div class="label">Volatilität p. a.</div><div class="value">{{ m.volatility|de(1) }} %</div><div class="sub">Sharpe {{ m.sharpe|de(2) }}</div></div>
+  <div class="kpi"><div class="label">Positive Jahre</div><div class="value">{{ m.positive_years }} / {{ m.years }}</div><div class="sub">bestes {{ m.best_year|de(1) }} %, schlechtestes {{ m.worst_year|de(1) }} %</div></div>
+  <div class="kpi"><div class="label">Ø investiert</div><div class="value">{{ result.avg_exposure|de(0) }} %</div><div class="sub">{{ result.trades|length }} Positionen</div></div>
+</div>
+
+<div class="card">
+  <h2>Jahresplan <span class="muted small">Ø Rendite je Position bzw. Durchlauf eines Strangs; dauerhafte Stränge: Ø je Kalenderjahr</span></h2>
+  <div class="plan-wrap">
+    <div class="plan" style="height: {{ plan.height + 26 }}px">
+      {% for name, left in plan.months %}<div class="plan-month" style="left: {{ left }}%"><span>{{ name }}</span></div>{% endfor %}
+      {% for it in plan['items'] %}
+        {% set tag = 'a' if it.kind == 'p' else 'div' %}
+        <{{ tag }} class="plan-box plan-{{ it.kind }}"{% if it.kind == 'p' %} href="{{ leg_links[it.k] }}"{% endif %} title="{{ it.title }}{{ (" · " ~ it.note) if it.note }}{{ (" · " ~ it.filled) if it.filled }}{{ ' · Klick: in der Saisonalität öffnen' if it.kind == 'p' }}" style="top: {{ it.top }}px; height: {{ it.height }}px; left: {{ it.left }}%; width: {{ it.width }}%;{% if it.kind == 'p' %} background: {{ it.color }};{% endif %}">
+          {% if it.kind == 'g' %}<span class="plan-label">{{ it.label }} <span class="muted">({{ it.share|de(1) }} %)</span> · Ø {{ it.mean|de(2) }} %{% if it.note %} <span class="plan-note">· {{ it.note }}</span>{% endif %}{% if it.filled %} <span class="plan-filled">⚠ {{ it.filled }}</span>{% endif %}</span>
+          {% else %}<span class="plan-label">{{ it.label }}{% for tag in it.exits %} <span class="plan-stop">{{ tag }}</span>{% endfor %}</span><span class="plan-value">{{ it.mean|de(2) }} %</span>{% if it.filled %}<span class="plan-filled">⚠ {{ it.filled }}</span>{% elif it.note %}<span class="plan-note">{{ it.note }}</span>{% endif %}{% endif %}
+        </{{ tag }}>
+      {% endfor %}
+    </div>
+  </div>
+  <p class="muted"><span class="plan-filled-inline">⚠ Ø angenommen …</span>: In diesen Jahren gab es keine Kurse; angenommen wurde die Ø-Rendite des Bausteins aus den Jahren mit Kursen (der Wert im Kasten). „erst ab …“: Jahre ohne Kurse, in denen der Anteil als Geld lag. In Klammern: Anteil am Konto. Kästen nebeneinander in einer Zeile laufen nacheinander, übereinander gleichzeitig. Tooltip zeigt die Anteile.</p>
+</div>
+
+<div class="card">
+  <h2>Kontoentwicklung <span class="muted small">logarithmisch{% if comparisons %} · gestrichelt: {{ comparisons|map(attribute='symbol')|join(', ') }} kaufen und halten{% endif %}</span></h2>
+  <div id="nav-chart" class="chart chart-tall"></div>
+  <div id="dd-chart" class="chart" style="height: 220px"></div>
+</div>
+
+{% if group_rows %}
+<div class="card">
+  <h2>Stränge</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th class="left">Strang</th><th>Zeitraum</th><th>Anteil am übergeordneten</th><th>Durchläufe</th><th>Ø Rendite</th><th>Trefferquote</th><th>Schlechteste</th><th>Anteil am Konto am Ende</th></tr></thead>
+      <tbody>
+      {% for r in group_rows %}
+        <tr><td class="left" style="padding-left: {{ 10 + 18 * (r.depth - 1) }}px">{{ r.group.name }}</td>
+          <td>{% if r.group.windowed %}{{ md(r.group.start) }} – {{ md(r.group.end) }}{% else %}dauerhaft{% endif %}</td>
+          <td>{{ (r.group.weight * 100)|de(1) }} %</td><td>{{ r.summary.runs }}{% if r.summary.missing_years %} <span class="muted">von {{ r.summary.total }}</span>{% endif %}{% if r.summary.filled_years %} <span class="fill-badge" title="enthält Ø-Annahmen: {{ r.summary.filled_years|join(', ') }}">davon {{ r.summary.filled_years|length }} mit Ø</span>{% endif %}</td><td>{{ pct(r.summary.mean, 2) }}</td>
+          <td>{{ r.summary.hit_rate|de(0) }} %</td><td>{{ pct(r.summary.worst, 1) }}</td><td>{{ r.summary.end_share|de(1) if not r.group.windowed else '–' }}{{ ' %' if not r.group.windowed }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Durchläufe: bei Strängen mit Zeitraum je Jahr, bei dauerhaften volle Kalenderjahre. Ohne Umschichten zwischen dauerhaften Strängen verschiebt sich ihr Anteil am Konto mit der Zeit.</p>
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Kennzahlen im Vergleich</h2>
+    <div class="table-wrap">
+    <table>
+      <thead><tr><th>Kennzahl</th><th>Strategie</th>{% for cmp in comparisons %}<th>{{ cmp.symbol }} halten</th>{% endfor %}</tr></thead>
+      <tbody>
+        <tr><td>Endwert</td><td>{{ m.end_value|de(0) }} €</td>{% for cmp in comparisons %}<td>{{ cmp.metrics.end_value|de(0) }} €</td>{% endfor %}</tr>
+        <tr><td>Rendite gesamt</td><td>{{ pct(m.total_pct, 0) }}</td>{% for cmp in comparisons %}<td>{{ pct(cmp.metrics.total_pct, 0) }}</td>{% endfor %}</tr>
+        <tr><td>Rendite p. a.</td><td class="strong">{{ pct(m.cagr, 2) }}</td>{% for cmp in comparisons %}<td class="strong">{{ pct(cmp.metrics.cagr, 2) }}</td>{% endfor %}</tr>
+        <tr><td>Volatilität p. a.</td><td>{{ m.volatility|de(1) }} %</td>{% for cmp in comparisons %}<td>{{ cmp.metrics.volatility|de(1) }} %</td>{% endfor %}</tr>
+        <tr><td>Sharpe-Quote</td><td>{{ m.sharpe|de(2) }}</td>{% for cmp in comparisons %}<td>{{ cmp.metrics.sharpe|de(2) }}</td>{% endfor %}</tr>
+        <tr><td>Max. Drawdown</td><td class="neg">{{ m.max_drawdown|de(1) }} %</td>{% for cmp in comparisons %}<td class="neg">{{ cmp.metrics.max_drawdown|de(1) }} %</td>{% endfor %}</tr>
+        <tr><td>Hoch → Tief</td><td>{{ day(m.drawdown_peak) }} → {{ day(m.drawdown_trough) }}</td>{% for cmp in comparisons %}<td>{{ day(cmp.metrics.drawdown_peak) }} → {{ day(cmp.metrics.drawdown_trough) }}</td>{% endfor %}</tr>
+        <tr><td>Wieder auf altem Hoch</td><td>{{ day(m.drawdown_recovered) if m.drawdown_recovered else 'noch nicht' }}</td>{% for cmp in comparisons %}<td>{{ day(cmp.metrics.drawdown_recovered) if cmp.metrics.drawdown_recovered else 'noch nicht' }}</td>{% endfor %}</tr>
+        <tr><td>Längste Zeit unter Hoch</td><td>{{ (m.longest_underwater_days / 30.44)|round|int }} Monate</td>{% for cmp in comparisons %}<td>{{ (cmp.metrics.longest_underwater_days / 30.44)|round|int }} Monate</td>{% endfor %}</tr>
+        <tr><td>Calmar (Rendite p. a. / Drawdown)</td><td>{{ m.calmar|de(2) }}</td>{% for cmp in comparisons %}<td>{{ cmp.metrics.calmar|de(2) }}</td>{% endfor %}</tr>
+        <tr><td>Positive Jahre</td><td>{{ m.positive_years }} / {{ m.years }}</td>{% for cmp in comparisons %}<td>{{ cmp.metrics.positive_years }} / {{ cmp.metrics.years }}</td>{% endfor %}</tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Positionen der Strategie</h2>
+    <div class="table-wrap">
+      <table class="sortable">
+        <thead><tr><th>Nr.</th><th class="left">Position</th><th>Zeitraum</th><th>Anteil</th><th class="left" title="Ausstiegsregeln und Crash-Schutz der Position; in Klammern: Jahre mit vorzeitigem Verkauf">Ausstiegsregeln</th><th>Jahre</th><th>Trefferquote</th><th>Ø Rendite</th><th>Schlechteste</th><th>Ergebnis</th></tr></thead>
+        <tbody>
+        {% for s in result.legs %}
+          <tr class="clickable" onclick="location.href='{{ leg_links[loop.index0] }}'" title="In der Saisonalität öffnen"><td>{{ loop.index }}</td><td class="left"><a href="{{ leg_links[loop.index0] }}">{{ leg_labels[loop.index0] }}</a></td><td>{{ md(s.leg.start) }} – {{ md(s.leg.end) }}</td>
+            <td>{{ (s.leg.weight * 100)|de(1) }} %</td><td class="left">{% if leg_exits[loop.index0] %}{{ leg_exits[loop.index0] }}{% if s.early %} <span class="muted" title="Jahre mit vorzeitigem Verkauf durch eine Ausstiegsregel">({{ s.early }}×)</span>{% endif %}{% if s.guard_exits or s.guard_skipped %}<br><span class="muted">Schutz: {{ s.guard_exits }}× verkauft{% if s.guard_skipped %}, {{ s.guard_skipped|length }} J. ausgesetzt{% endif %}</span>{% endif %}{% else %}–{% endif %}</td><td>{{ s.trades }}{% if s.missing_years %} <span class="muted">von {{ s.years_total }}</span>{% endif %}{% if s.filled_years %} <span class="fill-badge" title="Ø angenommen {{ s.filled_years|join(', ') }}">+{{ s.filled_years|length }} Ø</span>{% endif %}</td><td>{{ s.hit_rate|de(0) }} %</td><td>{{ pct(s.mean, 2) }}</td><td>{{ pct(s.worst, 1) }}</td>
+            <td class="{{ 'pos' if s.pnl > 0 else 'neg' }}">{{ s.pnl|de(0) }} €</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">Anteil am übergeordneten Strang. Ergebnis in EUR nach Kosten, einschließlich laufender Positionen. Klick auf eine Position öffnet sie in der Saisonalität (dort in Handelswährung).</p>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Rendite je Jahr</h2>
+    <div id="years-chart" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>Jahre im Einzelnen</h2>
+    <div class="table-wrap">
+      <table class="sortable">
+        <thead><tr><th>Jahr</th><th>Strategie</th>{% for cmp in comparisons %}<th>{{ cmp.symbol }}</th>{% endfor %}{% if comparisons %}<th title="Strategie minus {{ comparisons[0].symbol }}, in Prozentpunkten">Diff. zu {{ comparisons[0].symbol }}</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for y in year_rows %}
+          <tr><td>{{ y.year }}{% if y.year in result.filled_years %} <span class="fill-badge">Ø angenommen</span>{% endif %}</td><td class="strong">{{ pct(y.strategy) }}</td>{% for v in y.compare %}<td>{{ pct(v) }}</td>{% endfor %}{% if comparisons %}<td>{{ pct(y.strategy - y.compare[0]) if y.compare[0] is not none else '–' }}</td>{% endif %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="muted">Erstes und letztes Jahr ggf. angebrochen.</p>
+  </div>
+</div>
+
+<div class="card">
+  <details>
+    <summary><strong>Alle {{ result.trades|length }} Positionen</strong></summary>
+    <div class="table-wrap">
+      <table class="sortable filterable">
+        <thead><tr><th>Jahr</th><th class="left">Position</th><th>Einstieg</th><th>Kurs €</th><th>Ausstieg</th><th>Kurs €</th><th>Anteil</th><th>Rendite</th><th>Ergebnis</th></tr></thead>
+        <tbody>
+        {% for t in result.trades|reverse %}
+          <tr class="{{ 'row-filled' if t.synthetic }}"><td>{{ t.year }}{% if t.running %} <span class="badge">laufend</span>{% endif %}{% if t.synthetic %} <span class="fill-badge">Ø angenommen</span>{% endif %}{% if t.exit_reason != 'plan' %} <span class="badge {{ 'target-badge' if t.exit_reason == 'take_profit' else ('guard-badge' if t.exit_reason == 'guard' else 'stop-badge') }}">{{ exit_labels[t.exit_reason] }}</span>{% endif %}</td><td class="left"><a href="{{ leg_links[t.leg] }}">{{ leg_labels[t.leg] }}</a></td>
+            <td>{{ day(t.entry_date) }}</td><td>{{ '–' if t.synthetic else t.entry_price|de(2) }}</td><td>{{ day(t.exit_date) }}</td><td>{{ '–' if t.synthetic else t.exit_price|de(2) }}</td>
+            <td>{{ (t.weight * 100)|de(1) }} %</td><td>{{ pct(t.return_pct, 2) }}</td><td class="{{ 'pos' if t.pnl > 0 else 'neg' }}">{{ t.pnl|de(0) }} €</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+</div>
+
+{% if notes %}<div class="card"><h2>Datengrundlage</h2>{% for n in notes %}<p class="muted">{{ n }}</p>{% endfor %}
+  <p class="muted">Kurse dividendenbereinigt (Gesamtrendite). Umrechnung mit dem EZB-Referenzkurs (FRED, DEXUSEU). Nachbildungen folgen dem Vorbild eng, aber nicht exakt.</p></div>{% endif %}
+{% endif %}
+
+<div class="grid grid-2">
+  {% if result %}
+  <form class="card" method="post" action="saison/strategie/speichern">
+    <h2>Strategie speichern</h2>
+    <input type="hidden" name="query" value="{{ query }}">
+    <div class="inline-form"><input name="name" placeholder="Name" required maxlength="120" value="{{ template_name or '' }}"><button type="submit">Speichern</button></div>
+    <p class="muted">Gleicher Name überschreibt. Der Link dieser Seite enthält die Strategie ebenfalls.</p>
+  </form>
+  {% endif %}
+  {% if saved %}
+  <div class="card">
+    <h2>Gespeicherte Strategien</h2>
+    <ul class="link-list">
+      {% for s in saved %}<li><a href="saison/strategie?{{ s.query }}&gespeichert={{ s.name|urlencode }}">{{ s.name }}</a>{% if s.tracked %} <span class="badge">verfolgt</span>{% endif %}</li>{% endfor %}
+    </ul>
+    <p class="muted"><a href="saison/gespeichert">Alle verwalten</a> (verfolgen, löschen)</p>
+  </div>
+  {% endif %}
+</div>
+
+<script>
+// Editor: Knoten aus Vorlagen anhängen, entfernen; beim Absenden den übergeordneten Strang setzen
+function addNode(button, templateId) {
+  const target = button.closest(".node-actions").previousElementSibling;
+  target.appendChild(document.getElementById(templateId).content.cloneNode(true));
+  const added = target.lastElementChild;
+  const first = added && added.querySelector("input:not([type=hidden])");
+  if (first) first.focus();
+}
+function removeNode(button) {
+  button.closest(".node").remove();
+}
+document.getElementById("strategy-form").addEventListener("submit", (event) => {
+  event.target.querySelectorAll(".node").forEach((n) => {
+    const parent = n.parentElement.closest(".strand");
+    n.querySelector(":scope > input[name=p]").value = parent ? parent.querySelector(":scope > .strand-head input[name=n]").value.trim() : "";
+    // Wahlzyklus: angehakte Phasen als ein Feld; alle oder keine = alle Jahre (leer)
+    const boxes = [...n.querySelectorAll(":scope > .cycle-pick .cycle-box")];
+    if (boxes.length) {
+      const on = boxes.filter((b) => b.checked).map((b) => b.value);
+      n.querySelector(":scope > input[name=c]").value = on.length && on.length < boxes.length ? on.join(",") : "";
+    }
+  });
+});
+{% if result %}
+(() => {
+  const c = themeColors();
+  const data = {{ chart|tojson }};
+  const nav = [{ type: "scatter", mode: "lines", x: data.nav.x, y: data.nav.y, name: "Strategie", line: { color: c.accent, width: 2.4 }, hovertemplate: "%{x|%d.%m.%Y}: %{y:,.0f} €<extra>Strategie</extra>" }];
+  const strandColors = c.series.slice(1);  // Reihenfarben aus style.css, die erste ist die Strategie
+  data.strands.forEach((s, i) => nav.push({ type: "scatter", mode: "lines", x: s.x, y: s.y, name: s.name, line: { color: strandColors[i % strandColors.length], width: 1.2 }, hovertemplate: "%{x|%d.%m.%Y}: %{y:,.0f} €<extra>" + s.name + "</extra>" }));
+  const dd = [{ type: "scatter", mode: "lines", x: data.drawdown.x, y: data.drawdown.y, name: "Strategie", fill: "tozeroy", fillcolor: withAlpha(c.neg, 0.16), line: { color: c.neg, width: 1.2 }, hovertemplate: "%{x|%d.%m.%Y}: %{y:.1f} %<extra>Strategie</extra>" }];
+  // Vergleichswerte: gedeckte Farben und je eigene Strichart (auch ohne Farbe unterscheidbar)
+  const cmpStyle = [{ color: c.muted, dash: "dash" }, { color: c.text, dash: "dot" }, { color: c.series[11], dash: "dashdot" }];
+  data.comparisons.forEach((cmp, i) => {
+    const st = cmpStyle[i % cmpStyle.length];
+    nav.push({ type: "scatter", mode: "lines", x: cmp.nav.x, y: cmp.nav.y, name: cmp.name, line: { color: st.color, width: 1.5, dash: st.dash }, hovertemplate: "%{x|%d.%m.%Y}: %{y:,.0f} €<extra>" + cmp.name + "</extra>" });
+    dd.push({ type: "scatter", mode: "lines", x: cmp.drawdown.x, y: cmp.drawdown.y, name: cmp.name, line: { color: st.color, width: 1, dash: st.dash }, hovertemplate: "%{x|%d.%m.%Y}: %{y:.1f} %<extra>" + cmp.name + "</extra>" });
+  });
+  nav.push(nav.shift());  // Strategie zuletzt zeichnen: Goldlinie liegt über den Strängen
+  Plotly.newPlot("nav-chart", nav, plotLayout({ showlegend: true, legend: { orientation: "h", y: 1.05 }, separators: ",.", yaxis: { type: "log", gridcolor: c.border, tickformat: ",.0f", ticksuffix: " €" }, xaxis: { gridcolor: c.border } }), plotConfig);
+  Plotly.newPlot("dd-chart", dd, plotLayout({ showlegend: false, yaxis: { title: "Drawdown", ticksuffix: " %", gridcolor: c.border, zerolinecolor: c.border }, xaxis: { gridcolor: c.border } }), plotConfig);
+
+  const years = [{ type: "bar", x: data.years, y: data.yearly, name: "Strategie", marker: { color: data.yearly.map(v => (v || 0) > 0 ? c.pos : c.neg) }, hovertemplate: "%{x}: %{y:.1f} %<extra>Strategie</extra>" }];
+  const cmpMarks = ["line-ew-open", "circle-open", "diamond-open"];
+  data.comparisons.forEach((cmp, i) => years.push({ type: "scatter", mode: "markers", x: data.years, y: cmp.yearly, name: cmp.name, marker: { color: cmpStyle[i].color, symbol: cmpMarks[i % cmpMarks.length], size: i ? 9 : 14, line: { width: 2, color: cmpStyle[i].color } }, hovertemplate: "%{x}: %{y:.1f} %<extra>" + cmp.name + "</extra>" }));
+  Plotly.newPlot("years-chart", years, plotLayout({ showlegend: data.comparisons.length > 0, legend: { orientation: "h", y: 1.1 }, xaxis: { dtick: 2, gridcolor: c.border }, yaxis: { ticksuffix: " %", gridcolor: c.border, zerolinecolor: c.muted } }), plotConfig);
+})();
+{% endif %}
+</script>
+{% endblock %}

@@ -1,0 +1,6 @@
+{# Reiter des Bereichs Saison; aktiv nach der Seitenkennung `active` #}
+<nav class="page-tabs" aria-label="Saison">
+  {% for key, href, label in [('saison-anstehend', 'saison/anstehend', 'Anstehend'), ('saison', 'saison', 'Werte analysieren'), ('strategie', 'saison/strategie', 'Strategie planen'), ('saison-gespeichert', 'saison/gespeichert', 'Gespeicherte Strategien'), ('saison-werte', 'saison/werte', 'Merkliste')] %}
+  <a href="{{ href }}" class="{{ 'on' if active == key }}"{% if active == key %} aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+</nav>

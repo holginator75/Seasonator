@@ -1,0 +1,25 @@
+{% macro pct(v, digits=2) %}<span class="{{ 'pos' if (v or 0) > 0 else ('neg' if (v or 0) < 0) }}">{{ v|de(digits) }} %</span>{% endmacro %}
+<div class="table-wrap">
+  <table class="sortable">
+    <thead><tr><th>Wert</th><th class="left">Name</th><th>Jahre</th><th>ab</th><th>Trefferquote</th><th>Ø Rendite</th><th>Median</th><th>Annualisiert</th><th>Schlechtestes</th><th title="schlechtester tiefster Stand unter dem Einstiegskurs">Tiefster Stand</th><th>Profit-Faktor</th></tr></thead>
+    <tbody>
+    {% for row in rows %}
+      {% set s = row.stats %}
+      <tr class="clickable" onclick="location.href='saison?symbol={{ row.watch.symbol|urlencode }}&von={{ von|urlencode }}&bis={{ bis|urlencode }}&jahr_von={{ jahr_von }}&jahr_bis={{ jahr_bis }}&richtung={{ richtung }}&historie={{ historie }}{{ cycle_qs }}'">
+        <td class="strong">{{ row.watch.symbol }}</td>
+        <td class="left">{{ row.watch.name }}</td>
+        {% if s and s.years %}
+        <td>{{ s.years }}</td><td>{{ row.first }}{% if row.real_from and row.first and row.first < row.real_from.year %} <span class="badge" title="vor {{ row.real_from.strftime('%d.%m.%Y') }} nachgebildet">N</span>{% endif %}</td>
+        <td>{{ s.hit_rate|de(0) }} %</td><td>{{ pct(s.mean) }}</td><td>{{ s.median|de(2) }} %</td>
+        <td>{{ pct(s.annualized, 1) }}</td><td>{{ pct(s.worst, 1) }}</td>
+        <td class="neg">{{ s.max_adverse|de(2) }} %</td>
+        <td>{{ s.profit_factor|de(2) if s.losers else '∞' }}</td>
+        {% else %}
+        <td colspan="9" class="muted left">{{ 'keine Kursdaten' if not s else 'keine abgeschlossenen Jahre' }}</td>
+        {% endif %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="muted">Jeder Wert mit seiner ganzen verfügbaren Historie (bzw. den gewählten Jahren). Klick öffnet die Auswertung.</p>

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="{{ root }}/">
+  <title>{% block title %}Seasonator{% endblock %}</title>
+  <link rel="stylesheet" href="static/style.css?v={{ static_version }}">
+  <script src="https://unpkg.com/htmx.org@2.0.3/dist/htmx.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/plotly.js@2.35.2/dist/plotly-locale-de.js"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="static/app.js?v={{ static_version }}"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="saison">Seasonator</a>
+    <span class="topbar-spacer"></span>
+  </header>
+  <main>
+    {% if preload is defined and preload.running %}
+    <div class="card preload-banner" role="status"><p><strong>Kurse werden geladen ({{ preload.done }} von {{ preload.total }}{% if preload.current %}, gerade {{ preload.current }}{% endif %}).</strong> Beim ersten Start dauert das etwa eine Minute. Seiten, die noch fehlende Kurse brauchen, laden langsamer; danach die Seite neu laden.</p></div>
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="app-footer muted small">Seasonator · Version {{ app_version }} · Daten in {{ data_dir }} (zum Sichern diesen Ordner kopieren)</footer>
+</body>
+</html>

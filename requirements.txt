@@ -1,0 +1,3 @@
+# Abhängigkeiten stehen in pyproject.toml.
+# Installiert das Paket editierbar inkl. Entwicklungswerkzeugen (pytest, ruff).
+-e .[dev]

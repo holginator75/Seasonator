@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+{% block title %}Saisonalität · Seasonator{% endblock %}
+{% block content %}
+{% macro pct(v, digits=2) %}<span class="{{ 'pos' if (v or 0) > 0 else ('neg' if (v or 0) < 0) }}">{{ v|de(digits) }} %</span>{% endmacro %}
+<div class="page-head">
+  <div>
+    <h1>Saison</h1>
+    <p class="subtitle">Saisonalität eines Werts: fester Ein- und Ausstiegstag in jedem Jahr. Im Chart lässt sich ein Zeitraum auch mit der Maus aufziehen.</p>
+  </div>
+</div>
+{% include "_saison_tabs.html" %}
+
+<form class="card filters" method="get" action="saison" id="seasonal-form">
+  <label>Wert
+    <select name="symbol" id="symbol-select">
+      {% for w in watchlist %}<option value="{{ w.symbol }}" {{ 'selected' if w.symbol == watch.symbol }}>{{ w.symbol }} · {{ w.name }}</option>{% endfor %}
+      {% if watch not in watchlist %}<option value="{{ watch.symbol }}" selected>{{ watch.symbol }}</option>{% endif %}
+    </select>
+  </label>
+  <label>oder Yahoo-Ticker <input name="ticker" id="ticker" placeholder="z. B. SAP.DE" size="10" autocomplete="off"></label>
+  <label>Einstieg (TT.MM.) <input name="von" value="{{ von }}" size="7" required pattern="\d{1,2}\.\d{1,2}\.?"></label>
+  <label>Ausstieg (TT.MM.) <input name="bis" value="{{ bis }}" size="7" required pattern="\d{1,2}\.\d{1,2}\.?"></label>
+  <label>Jahre ab <input name="jahr_von" value="{{ jahr_von }}" size="5" inputmode="numeric" placeholder="alle"></label>
+  <label>bis <input name="jahr_bis" value="{{ jahr_bis }}" size="5" inputmode="numeric" placeholder="alle"></label>
+  <label>Richtung
+    <select name="richtung">
+      <option value="long" {{ 'selected' if richtung == 'long' }}>Long</option>
+      <option value="short" {{ 'selected' if richtung == 'short' }}>Short</option>
+    </select>
+  </label>
+  <fieldset class="chip-group" title="Jahre im US-Wahlzyklus; maßgeblich ist das Jahr des Einstiegs. Keine Auswahl = alle Jahre">
+    <legend>Wahlzyklus</legend>
+    {% for ph in phases_all %}
+    <label class="chip" title="{{ ph.hint }}"><input type="checkbox" name="zyklus" value="{{ ph.key }}" {{ 'checked' if not cycle or ph.key in cycle }}> {{ ph.label }}</label>
+    {% endfor %}
+  </fieldset>
+  {% for o in exit_options %}
+  {% set val = exit_values[o.key] %}
+  <label title="{{ o.hint }}">{{ o.label }}
+    <select name="{{ o.key }}">
+      <option value="">ohne</option>
+      {% for lvl in o.levels %}<option value="{{ lvl }}" {{ 'selected' if val == lvl|string }}>{{ lvl }} {{ o.unit }}</option>{% endfor %}
+      {% if val and val not in o.levels|map('string')|list %}<option value="{{ val }}" selected>{{ val }} {{ o.unit }}</option>{% endif %}
+    </select>
+  </label>
+  {% endfor %}
+  <label>Historie
+    <select name="historie">
+      {% for key, label in history_options.items() %}<option value="{{ key }}" {{ 'selected' if historie == key }}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <input type="hidden" name="vergleich" value="{{ compare.key }}">
+  <input type="hidden" name="vorjahr" id="vorjahr-field" value="{{ '1' if show_previous }}">
+  {% if back %}<input type="hidden" name="zurueck" value="{{ back.zurueck }}"><input type="hidden" name="pos" value="{{ back.pos }}"><input type="hidden" name="vorlage" value="{{ back.vorlage }}">{% endif %}
+  <button type="submit">Auswerten</button>
+  {% if not back %}<a class="reset" href="saison/strategie">Strategie zusammenstellen →</a>{% endif %}
+</form>
+
+{% if back %}
+<div class="card back-card">
+  <div>
+    <h2>Aus der Saison-Strategie{% if back.vorlage %} „{{ back.vorlage }}“{% endif %} · Position {{ back.pos + 1 }}</h2>
+    <p class="muted">Übernommen werden Wert, Einstieg, Ausstieg, die Ausstiegsregeln und die Auswahl im Wahlzyklus aus dem Formular oben (zuletzt ausgewertet: <strong>{{ watch.symbol }} {{ von }} – {{ bis }}, {% for o in exit_options if exit_values[o.key] and o.in_strategy %}{{ o.label }} {{ exit_values[o.key] }} {{ o.unit }}{{ ', ' if not loop.last }}{% else %}ohne Stop{% endfor %}{% if cycle_text %}, nur {{ cycle_text }}{% endif %}</strong>). Trendbruch, Saisonziel und Teilverkauf kennt die Strategie nicht. „Jahre ab/bis“ und die Richtung gelten in der Strategie nicht je Position; die Strategie handelt nur Long.</p>
+  </div>
+  <div class="actions">
+    <a class="button" href="saison/uebernehmen?{{ {'zurueck': back.zurueck, 'pos': back.pos, 'vorlage': back.vorlage, 'symbol': watch.symbol, 'von': von, 'bis': bis, 'stop': exit_values.stop, 'tp': exit_values.tp, 'trailing': exit_values.trailing, 'breakeven': exit_values.breakeven, 'zeit': exit_values.zeit}|urlencode }}{{ cycle_qs }}">In Strategie übernehmen und zurück</a>
+    <a class="button secondary" href="saison/strategie?{{ back.zurueck }}{{ ('&vorlage=' ~ back.vorlage|urlencode) if back.vorlage }}">Zurück ohne Änderung</a>
+  </div>
+</div>
+{% endif %}
+
+{% if error %}
+<div class="card"><p class="issue">{{ error }}</p></div>
+{% elif analysis %}
+<h2>{{ watch.symbol }} · {{ watch.name }} <span class="muted small">{{ watch.data_symbol }} · Daten {{ analysis.data_start.strftime('%d.%m.%Y') }} – {{ analysis.data_end.strftime('%d.%m.%Y') }}</span></h2>
+{% if not listed %}
+<form class="card watch-suggest" method="post" action="saison/werte" data-busy="Wird hinzugefügt …">
+  <input type="hidden" name="ticker" value="{{ watch.data_symbol }}">
+  <input type="hidden" name="weiter" value="saison?{{ {'symbol': watch.symbol, 'von': von, 'bis': bis, 'jahr_von': jahr_von, 'jahr_bis': jahr_bis, 'richtung': richtung, 'historie': historie, 'stop': exit_values.stop, 'tp': exit_values.tp, 'trailing': exit_values.trailing, 'breakeven': exit_values.breakeven, 'zeit': exit_values.zeit}|urlencode }}">
+  <p>{{ watch.symbol }} steht noch nicht in der Merkliste. In der Merkliste erscheint der Wert in den Auswahllisten, in „Alle Werte“ und in der Strategie.</p>
+  <button type="submit" class="secondary">Zur Merkliste hinzufügen</button>
+</form>
+{% endif %}
+{% if watch.note %}<p class="muted">{{ watch.note }}{% if watch.data_from %}: echte Kurse erst ab {{ watch.data_from.strftime('%d.%m.%Y') }}{% endif %}.</p>{% endif %}
+{% if real_from %}<p class="muted">Vor dem {{ real_from.strftime('%d.%m.%Y') }} nachgebildet aus {{ watch.proxy_name }}{% if watch.proxy_currency != watch.currency %}, in {{ watch.currency }} umgerechnet (EZB-Referenzkurs über FRED){% endif %}. Die Nachbildung folgt dem Vorbild eng, aber nicht exakt (Fondskosten, Handelszeiten). Jahre mit Nachbildung sind in der Tabelle markiert.</p>{% endif %}
+{% if analysis.jumps %}<p class="issue">Auffällige Tagesbewegungen über 20 % – bitte prüfen, ob es echte Kursbewegungen oder Datenfehler sind:
+  {% for d, v in analysis.jumps[:8] %}{{ d.strftime('%d.%m.%Y') }} ({{ v|de(1) }} %){{ ', ' if not loop.last }}{% endfor %}{{ ' …' if analysis.jumps|length > 8 }}</p>{% endif %}
+
+{% if not stats.years %}
+<div class="card"><p>Keine abgeschlossenen Jahre mit Daten für {{ von }} – {{ bis }}.</p></div>
+{% else %}
+<p class="subtitle">{{ richtung|capitalize }} {{ von }} – {{ bis }}{% for o, v in active_exits %} · <strong>{{ o.label }} {{ v|de(1 if o.unit == '%' else 0) }} {{ o.unit }}</strong>{% endfor %}{% if active_exits %} ({{ stats.stopped }} × ausgestoppt{% if rule.take_profit_pct or rule.season_target_pct %}, {{ stats.took_profit }} × Ziel erreicht{% endif %}{% if rule.time_stop_days %}, {{ stats.time_stopped }} × Zeit-Stop{% endif %}{% if rule.trend_days %}, {{ stats.trend_stopped }} × Trendbruch{% endif %}{% if rule.partial_pct %}, {{ stats.partials }} × Teilverkauf{% endif %}){% endif %}{{ ' (über den Jahreswechsel)' if analysis.wraps }}{% if cycle_text %} · <strong>Wahlzyklus: {{ cycle_text }}</strong>{% endif %} · {{ stats.years }} Jahre ({{ analysis.completed|map(attribute='year')|min }}–{{ analysis.completed|map(attribute='year')|max }}) · Ø {{ stats.calendar_days|de(0) }} Kalendertage / {{ stats.trading_days|de(0) }} Handelstage</p>
+<div class="kpis">
+  <div class="kpi"><div class="label">Trefferquote</div><div class="value">{{ stats.hit_rate|de(0) }} %</div><div class="sub">{{ stats.winners }} Gewinner / {{ stats.losers }} Verlierer</div></div>
+  <div class="kpi"><div class="label">Ø Rendite</div><div class="value">{{ pct(stats.mean) }}</div><div class="sub">Median {{ stats.median|de(2) }} %</div></div>
+  <div class="kpi"><div class="label">Annualisiert</div><div class="value">{{ pct(stats.annualized, 1) }}</div><div class="sub">Ø Jahr gesamt {{ stats.buy_hold_annual|de(1) }} %</div></div>
+  <div class="kpi"><div class="label">Ø Gewinn / Verlust</div><div class="value">{{ stats.avg_gain|de(2) }} / {{ stats.avg_loss|de(2) }} %</div><div class="sub">Profit-Faktor {{ stats.profit_factor|de(2) if stats.losers else '∞' }}</div></div>
+  <div class="kpi"><div class="label">Bestes / schlechtestes Jahr</div><div class="value">{{ pct(stats.best, 1) }} / {{ pct(stats.worst, 1) }}</div><div class="sub">Std.-Abw. {{ stats.std|de(2) }} %</div></div>
+  <div class="kpi" title="Tiefster Stand unter dem Einstiegskurs während der Haltedauer (Tagestief), schlechtestes Jahr"><div class="label">Tiefster Stand unter Einstieg</div><div class="value neg">{{ stats.max_adverse|de(2) }} %</div><div class="sub">Ø {{ stats.avg_adverse|de(2) }} %</div></div>
+  <div class="kpi"><div class="label">Ø max. Anstieg</div><div class="value">{{ stats.avg_rise|de(2) }} %</div><div class="sub">bester Stand im Zeitraum</div></div>
+  <div class="kpi"><div class="label">Kumuliert</div><div class="value">{{ pct(stats.cumulative, 0) }}</div><div class="sub">alle Jahre nacheinander</div></div>
+</div>
+{% endif %}
+
+{% if phase_rows %}
+<div class="card" id="wahlzyklus">
+  <h2>Wahlzyklus im Vergleich <span class="muted small">alle Jahre des Zeitraums, gleiche Ausstiegsregeln</span></h2>
+  <div class="table-wrap">
+    <table class="stop-table">
+      <thead><tr><th class="left">Jahre</th><th>Anzahl</th><th>Ø Rendite</th><th>Median</th><th>Trefferquote</th><th>Schlechtestes</th><th title="schlechtester tiefster Stand unter dem Einstiegskurs">Tiefster Stand</th><th>Profit-Faktor</th><th class="left">Jahre im Zeitraum</th></tr></thead>
+      <tbody>
+      {% for row in phase_rows %}
+        {% set s = row.stats %}
+        {% set key = row.phase.key if row.phase else '' %}
+        {% set on = (not cycle and not row.phase) or (cycle|length == 1 and key in cycle) %}
+        <tr class="clickable {{ 'selected' if on }}" onclick="location.href='{{ phase_links[key] }}'">
+          <td class="left"><a href="{{ phase_links[key] }}" title="Nur {{ row.phase.label if row.phase else 'alle Jahre' }} auswerten">{{ row.phase.label if row.phase else 'Alle Jahre' }}</a></td>
+          {% if s.years %}
+          <td>{{ s.years }}</td><td>{{ pct(s.mean) }}</td><td>{{ s.median|de(2) }} %</td><td>{{ s.hit_rate|de(0) }} %</td>
+          <td>{{ pct(s.worst, 1) }}</td><td class="neg">{{ s.max_adverse|de(1) }} %</td><td>{{ s.profit_factor|de(2) if s.losers else '∞' }}</td>
+          {% else %}<td>0</td><td colspan="6" class="muted">keine abgeschlossenen Jahre</td>{% endif %}
+          <td class="left muted wrap">{{ row.years|join(', ') if row.phase else (row.years|first ~ '–' ~ row.years|last if row.years else '–') }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">US-Wahlzyklus: Wahljahr (durch 4 teilbar, z. B. 2024), Nachwahljahr (2025), Midterm-Jahr (2026) und Vorwahljahr (2027). Maßgeblich ist das Jahr des Einstiegs; ein Zeitraum über den Jahreswechsel zählt zur Phase des Einstiegsjahres. Klick auf eine Zeile wertet nur diese Phase aus; beliebige Kombinationen wählst du oben im Formular. Je Phase gibt es nur rund ein Viertel der Jahre – kleine Unterschiede sind oft Zufall.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>Saisonaler Verlauf <span class="muted small">Ø der Jahre {{ analysis.seasonal_years|first }}–{{ analysis.seasonal_years|last }}{% if cycle_text %} ({{ cycle_text }}, {{ analysis.seasonal_years|length }} Jahre){% endif %}, Vorjahresschluss = 100{% if analysis.current_year %} · gepunktet: {{ analysis.current_year }}{% endif %}{% if curves %} · Vergleich: {{ curves|map(attribute='symbol')|join(', ') }}, gleiche Jahre{% endif %}</span></h2>
+  <div class="chart-toggles curve-picks">
+    {% for key in curve_params %}
+    {% set chosen = curve_values[loop.index0] %}
+    <label title="Ø-Verlauf eines weiteren Werts über dieselben Jahre zum Vergleich einblenden">Vergleich {{ loop.index }}
+      <select name="{{ key }}" form="seasonal-form" onchange="this.form.requestSubmit()">
+        <option value="">ohne</option>
+        {% for w in watchlist if w.symbol != watch.symbol %}<option value="{{ w.symbol }}" {{ 'selected' if w.symbol == chosen }}>{{ w.symbol }} · {{ w.name }}</option>{% endfor %}
+        {% if chosen and chosen not in watchlist|map(attribute='symbol')|list %}<option value="{{ chosen }}" selected>{{ chosen }}</option>{% endif %}
+      </select>
+    </label>
+    {% endfor %}
+    {% if analysis.previous_year %}
+    <label class="chip" title="Kursverlauf des Jahres {{ analysis.previous_year }}, ebenfalls auf 100 zum Schluss des Vorjahres normiert"><input type="checkbox" id="show-previous" {{ 'checked' if show_previous }}> Vorjahr {{ analysis.previous_year }} einblenden</label>
+    {% endif %}
+  </div>
+  <div id="seasonal-chart" class="chart chart-tall"></div>
+  {% for n in curve_notes %}<p class="muted small">{{ n }}</p>{% endfor %}
+</div>
+
+{% if rows %}
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Rendite je Jahr</h2>
+    <div id="years-chart" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>Kumulierte Entwicklung <span class="muted small">Start 100, nur im Zeitraum investiert</span></h2>
+    <div id="equity-chart" class="chart"></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Einzelne Jahre</h2>
+  <div class="table-wrap">
+    <table class="sortable">
+      <thead><tr><th>Jahr</th><th class="left" title="Phase im US-Wahlzyklus (Jahr des Einstiegs)">Wahlzyklus</th><th>Einstieg</th><th>Kurs</th><th>Ausstieg</th><th>Kurs</th><th>Rendite</th><th title="tiefster Stand unter dem Einstiegskurs (Tagestief)">Tiefster Stand</th><th>Max. Anstieg</th><th>Handelstage</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr class="{{ 'muted' if r.running }}">
+          <td>{{ r.year }}{% if r.running %} <span class="badge">laufend</span>{% endif %}{% if r.exit_reason != 'plan' %} <span class="badge {{ 'target-badge' if r.exit_reason in ('take_profit', 'season') else 'stop-badge' }}">{{ exit_labels[r.exit_reason] }}</span>{% endif %}{% if r.partial_date %} <span class="badge target-badge" title="Hälfte der Position am {{ r.partial_date.strftime('%d.%m.%Y') }} zu {{ r.partial_price|de(2) }} verkauft">Teilverkauf</span>{% endif %}{% if r.ambiguous %} <span class="fill-badge" title="Stop und Take-Profit lagen am selben Tag; die Reihenfolge ist aus Tageskerzen nicht bekannt, angenommen wird der Stop">angenommen</span>{% endif %}{% if real_from and r.entry_date < real_from %} <span class="badge" title="nachgebildet aus {{ watch.proxy_name }}">nachgebildet</span>{% endif %}</td>
+          <td class="left muted">{{ phase_of(r.year).label }}</td>
+          <td>{{ r.entry_date.strftime('%d.%m.%Y') }}</td><td>{{ r.entry_price|de(2) }}</td>
+          <td>{{ r.exit_date.strftime('%d.%m.%Y') }}</td><td>{{ r.exit_price|de(2) }}</td>
+          <td class="strong">{{ pct(r.return_pct) }}</td>
+          <td class="neg">{{ r.max_adverse_pct|de(2) }} %</td>
+          <td>{{ r.max_rise_pct|de(2) }} %</td>
+          <td>{{ r.trading_days }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">Kurse dividendenbereinigt (Gesamtrendite), in Handelswährung. Einstieg zum Schluss des ersten Handelstags ab dem Einstiegsdatum, Ausstieg zum Schluss des letzten Handelstags bis zum Ausstiegsdatum; keine Kosten. Tiefster Stand: wie weit der Kurs während der Haltedauer schlimmstenfalls unter dem Einstiegskurs lag (Tagestief ab dem Tag nach dem Einstieg bis zum Ausstieg; bei Stopp der Verkaufskurs; 0 %, wenn nie darunter). Das laufende Jahr zählt nicht zur Statistik.{% if stats.ambiguous %} <span class="fill-badge">angenommen</span> In {{ stats.ambiguous }} {{ 'Jahr' if stats.ambiguous == 1 else 'Jahren' }} lagen Stop und Take-Profit am selben Tag – gerechnet wird vorsichtig mit dem Stop.{% endif %}</p>
+</div>
+{% endif %}
+
+{% if exit_rows %}
+{% set short = richtung == 'short' %}
+<div class="card" id="indikatoren" hx-get="saison/indikatoren?symbol={{ watch.symbol|urlencode }}&von={{ von|urlencode }}&bis={{ bis|urlencode }}&jahr_von={{ jahr_von }}&jahr_bis={{ jahr_bis }}&richtung={{ richtung }}&historie={{ historie }}{% for o in exit_options %}&{{ o.key }}={{ exit_values[o.key]|urlencode }}{% endfor %}{{ cycle_qs }}&ind_jahr={{ ind_jahr }}" hx-trigger="load">
+  <h2>Crash-Indikatoren im Verlauf</h2>
+  <p class="muted">Wird geladen … (S&amp;P 500, VIX und Wirtschaftsdaten werden beim ersten Mal geholt)</p>
+</div>
+
+<div class="card" id="ausstiege">
+  <h2>Ausstiege im Vergleich <span class="muted small">gleiche Jahre{% for o, v in active_exits if o.key != compare.key %}{{ ' · fest: ' if loop.first else ', ' }}{{ o.label }} {{ v|de(1 if o.unit == '%' else 0) }} {{ o.unit }}{% endfor %}</span></h2>
+  <nav class="segmented exit-tabs" aria-label="Ausstiegsregel im Vergleich">
+    {% for o, url in compare_tabs %}<a href="{{ url }}" class="{{ 'on' if o.key == compare.key }}" {{ 'aria-current="page"' if o.key == compare.key }}>{{ o.label }}</a>{% endfor %}
+  </nav>
+  <div>
+    <div class="table-wrap">
+      <table class="stop-table">
+        <thead><tr><th>{{ compare.label }}</th><th>Ø Rendite</th><th title="Ø Rendite gegenüber der Zeile „ohne“, in Prozentpunkten">Unterschied</th><th>Median</th><th>Trefferquote</th><th title="Jahre, in denen diese Regel den Verkauf ausgelöst hat">ausgelöst</th><th title="Jahre mit höherer / niedrigerer Rendite als in der Zeile „ohne“">besser / schlechter</th><th>Schlechtestes</th><th title="schlechtester tiefster Stand unter dem Einstiegskurs">Tiefster Stand</th><th title="Ø Haltedauer in Handelstagen">Ø Tage</th><th>Annualisiert</th><th>Profit-Faktor</th></tr></thead>
+        <tbody>
+        {% for row in exit_rows %}
+          {% set s = row.stats %}
+          {% set on = row.level == exit_selected %}
+          <tr class="clickable {{ 'selected' if on }}" tabindex="0" data-exit-field="{{ compare.key }}" data-exit-value="{{ '' if row.level is none else row.level }}" title="{{ compare.label }} {{ 'ohne' if row.level is none else row.level ~ ' ' ~ compare.unit }} für die Auswertung verwenden">
+            <td>{{ 'ohne' if row.level is none else row.level ~ ' ' ~ compare.unit }}</td><td>{{ pct(s.mean) }}</td>
+            <td>{% if row.level is none %}–{% else %}<span class="{{ 'pos' if row.delta_mean > 0.005 else ('neg' if row.delta_mean < -0.005) }}">{{ '+' if row.delta_mean > 0.005 }}{{ row.delta_mean|de(2) }}</span>{% endif %}</td>
+            <td>{{ s.median|de(2) }} %</td><td>{{ s.hit_rate|de(0) }} %</td>
+            <td>{{ row.triggered if row.level is not none else '–' }}</td>
+            <td>{% if row.level is none %}–{% else %}{{ row.better }} / {{ row.worse }}{% endif %}</td>
+            <td>{{ pct(s.worst, 1) }}</td><td class="neg">{{ s.max_adverse|de(1) }} %</td><td>{{ s.trading_days|de(0) }}</td><td>{{ pct(s.annualized, 1) }}</td>
+            <td>{{ s.profit_factor|de(2) if s.losers else '∞' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="exit-chart" class="chart"></div>
+  </div>
+  <p class="muted">
+    {% if compare.key == 'stop' %}Stop Loss {{ 'über' if short else 'unter' }} dem Einstiegskurs: Erreicht das {{ 'Tageshoch' if short else 'Tagestief' }} den Stop, wird zum Stop-Kurs verkauft; eröffnet der Kurs schon jenseits des Stops, zum Eröffnungskurs.
+    {% elif compare.key == 'tp' %}Take-Profit {{ 'unter' if short else 'über' }} dem Einstiegskurs: Erreicht das {{ 'Tagestief' if short else 'Tageshoch' }} das Ziel, wird zum Zielkurs verkauft; eröffnet der Kurs schon jenseits des Ziels, zum Eröffnungskurs. „Schlechter“ zählt die Jahre, in denen der Wert nach dem Verkauf bis zum Ausstiegstag noch weiter gelaufen ist (verschenkter Gewinn).
+    {% elif compare.key == 'trailing' %}Trailing Stop: Der Stop folgt dem {{ 'tiefsten Tagestief' if short else 'höchsten Tageshoch' }} seit dem Einstieg im gewählten Abstand und wird jeweils zum nächsten Tag nachgezogen.
+    {% elif compare.key == 'trend' %}Trendbruch: Verkauf zum Schlusskurs, sobald dieser {{ 'über' if short else 'unter' }} dem Durchschnitt der letzten so vielen Schlusskurse liegt – aber erst, nachdem er seit dem Einstieg mindestens einmal {{ 'darunter' if short else 'darüber' }} geschlossen hat. Ein kurzer Durchschnitt verkauft früh und oft, ein langer lässt mehr Schwankung zu.
+    {% elif compare.key == 'saisonziel' %}Saisonziel: Take-Profit beim gewählten Anteil am Median, den dieser Zeitraum in den Vorjahren gebracht hat (100 % = der Median selbst). Das Ziel eines Jahres ergibt sich nur aus früheren Jahren; in den ersten {{ min_prior_years }} Jahren und bei einem Median unter null gibt es keines, dann läuft der Trade bis zum Ausstiegstag. Zusammen mit einem festen Take-Profit gilt das nähere Ziel.
+    {% elif compare.key == 'teil' %}Teilverkauf: Erreicht der Kurs den gewählten Gewinn, wird die Hälfte der Position verkauft; die andere Hälfte läuft nach den übrigen Regeln bis zum Ausstiegstag weiter. Liegen Teilverkauf und Stop am selben Tag, wird vorsichtig nur der Stop gerechnet.
+    {% elif compare.key == 'zeit' %}Zeit-Stop: Liegt der Schlusskurs nach so vielen Handelstagen nicht {{ 'unter' if short else 'über' }} dem Einstiegskurs, wird zu diesem Schlusskurs verkauft. „Besser“ zählt Jahre, in denen der Verkauf einen größeren Verlust vermieden hat, „schlechter“ Jahre, die sich danach noch erholt hätten.
+    {% else %}Break-even-Stop: Hat der Kurs den gewählten Gewinn einmal erreicht, liegt der Stop ab dem nächsten Tag auf dem Einstiegskurs. „Besser“ zählt Jahre, in denen so ein Verlust vermieden wurde, „schlechter“ Jahre, die ohne die Regel noch im Gewinn geendet hätten.
+    {% endif %}
+    Geprüft wird ab dem Tag nach dem Einstieg; nach dem Verkauf bleibt das Geld bis zum Ausstiegstag liegen. Klick auf eine Zeile verwendet die Stufe für die ganze Auswertung; die übrigen gewählten Regeln gelten in jeder Zeile mit.
+    Bei {{ stats.years }} Jahren ist der beste Einzelwert schnell Zufall – aussagekräftig ist ein Bereich benachbarter Stufen mit ähnlichem Ergebnis.
+  </p>
+</div>
+{% endif %}
+
+{% if shift_rows|length > 1 %}
+<div class="card" id="ausstiegstag">
+  <h2>Ausstiegstag verschieben <span class="muted small">Einstieg {{ von }} bleibt, gleiche Jahre{% for o, v in active_exits %}{{ ' · mit ' if loop.first else ', ' }}{{ o.label }} {{ v|de(1 if o.unit == '%' else 0) }} {{ o.unit }}{% endfor %}</span></h2>
+  <div>
+    <div class="table-wrap">
+      <table class="stop-table">
+        <thead><tr><th>Ausstieg</th><th>Verschiebung</th><th>Ø Rendite</th><th title="Ø Rendite gegenüber dem gewählten Ausstiegstag, in Prozentpunkten">Unterschied</th><th>Median</th><th>Trefferquote</th><th title="Jahre mit höherer / niedrigerer Rendite als am gewählten Ausstiegstag">besser / schlechter</th><th>Schlechtestes</th><th title="Ø Haltedauer in Handelstagen">Ø Tage</th><th>Annualisiert</th><th>Profit-Faktor</th></tr></thead>
+        <tbody>
+        {% for row, label, day in shift_rows %}
+          {% set s = row.stats %}
+          <tr class="clickable {{ 'selected' if row.offset == 0 }}" tabindex="0" data-exit-day="{{ day }}" title="Ausstieg {{ day }} für die Auswertung verwenden">
+            <td>{{ day }}</td><td>{{ label }}</td><td>{{ pct(s.mean) }}</td>
+            <td>{% if row.offset == 0 %}–{% else %}<span class="{{ 'pos' if row.delta_mean > 0.005 else ('neg' if row.delta_mean < -0.005) }}">{{ '+' if row.delta_mean > 0.005 }}{{ row.delta_mean|de(2) }}</span>{% endif %}</td>
+            <td>{{ s.median|de(2) }} %</td><td>{{ s.hit_rate|de(0) }} %</td>
+            <td>{% if row.offset == 0 %}–{% else %}{{ row.better }} / {{ row.worse }}{% endif %}</td>
+            <td>{{ pct(s.worst, 1) }}</td><td>{{ s.trading_days|de(0) }}</td><td>{{ pct(s.annualized, 1) }}</td>
+            <td>{{ s.profit_factor|de(2) if s.losers else '∞' }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <div id="shift-chart" class="chart"></div>
+  </div>
+  <p class="muted">Derselbe Zeitraum mit einem um einige Kalendertage früheren oder späteren Ausstieg. Ändert sich das Ergebnis schon bei wenigen Tagen stark, hängt es am einzelnen Tag und ist wenig belastbar; bleibt es ähnlich, trägt das Saisonmuster. Ein längerer Zeitraum bringt oft mehr Rendite, bindet das Geld aber länger – „Annualisiert“ macht die Zeilen vergleichbar. Gerechnet wird mit den {{ shift_rows[0][0].stats.years }} Jahren, die bei jeder Verschiebung abgeschlossen sind. Klick auf eine Zeile übernimmt den Ausstiegstag.</p>
+</div>
+{% endif %}
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Monate</h2>
+    <div id="months-chart" class="chart"></div>
+  </div>
+  <div class="card">
+    <h2>Monatsstatistik <span class="muted small">{{ analysis.first_year }}–{{ analysis.last_year }}, Long</span></h2>
+    <div class="table-wrap">
+      <table class="sortable">
+        <thead><tr><th>Monat</th><th>Ø Rendite</th><th>Median</th><th>Trefferquote</th><th>Jahre</th></tr></thead>
+        <tbody>
+        {% for m in monthly %}
+          <tr><td>{{ months[m.month - 1] }}</td><td>{{ pct(m.mean) }}</td><td>{{ m.median|de(2) }} %</td><td>{{ m.hit_rate|de(0) }} %</td><td>{{ m.years }}</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Alle Werte im gleichen Zeitraum</h2>
+  <div hx-get="saison/alle?von={{ von|urlencode }}&bis={{ bis|urlencode }}&jahr_von={{ jahr_von }}&jahr_bis={{ jahr_bis }}&richtung={{ richtung }}&historie={{ historie }}{% for o in exit_options %}&{{ o.key }}={{ exit_values[o.key]|urlencode }}{% endfor %}{{ cycle_qs }}" hx-trigger="load">
+    <p class="muted">Wird geladen …</p>
+  </div>
+</div>
+
+<script>
+(() => {
+  const c = themeColors();
+  const data = {{ chart|tojson }};
+  const months = {{ months|list|tojson }};
+  const monthly = {{ monthly|tojson }};
+  const fmt = (d) => d.slice(8, 10) + "." + d.slice(5, 7) + ".";
+
+  const shapes = data.windows.map(([x0, x1]) => ({
+    type: "rect", xref: "x", yref: "paper", x0, x1, y0: 0, y1: 1,
+    fillcolor: withAlpha(c.accent, 0.07), line: { width: 1, color: withAlpha(c.accent, 0.45), dash: "dot" },
+  }));
+  // Ø-Verlauf als Goldlinie mit zarter Fläche zur Basis 100 (unsichtbare Basislinie davor)
+  const base = { type: "scatter", mode: "lines", x: data.seasonal.x, y: data.seasonal.x.map(() => 100),
+    line: { width: 0 }, hoverinfo: "skip", showlegend: false };
+  const traces = [base, {
+    type: "scatter", mode: "lines", x: data.seasonal.x, y: data.seasonal.y, name: "Ø",
+    fill: "tonexty", fillcolor: withAlpha(c.accent, 0.10), fillgradient: goldFade(c),
+    line: { color: c.accent, width: 2.2, shape: "spline", smoothing: 0.4 }, hovertemplate: "%{x|%d.%m.}: %{y:.2f}<extra>Ø</extra>",
+  }];
+  if (data.current.x.length) traces.push({
+    type: "scatter", mode: "lines", x: data.current.x, y: data.current.y, name: String(data.current_year),
+    line: { color: c.muted, width: 1.5, dash: "dot" }, hovertemplate: "%{x|%d.%m.}: %{y:.2f}<extra>" + data.current_year + "</extra>",
+  });
+  // Vorjahr: eigene Linie, per Schalter ein- und ausblendbar (Zustand in der Adresse: vorjahr=1)
+  const toggle = document.getElementById("show-previous");
+  const previousIndex = traces.length;
+  if (data.previous.x.length) traces.push({
+    type: "scatter", mode: "lines", x: data.previous.x, y: data.previous.y, name: String(data.previous_year),
+    visible: !!(toggle && toggle.checked),
+    line: { color: c.series[2], width: 1.6 }, hovertemplate: "%{x|%d.%m.}: %{y:.2f}<extra>" + data.previous_year + "</extra>",
+  });
+  // Vergleichswerte: Ø-Verlauf über dieselben Jahre, je eigene Farbe und Strichart
+  const curveStyle = [{ color: c.series[3], dash: "dash" }, { color: c.series[5], dash: "dashdot" }, { color: c.series[8], dash: "longdash" }];
+  data.curves.forEach((cv, i) => traces.push({
+    type: "scatter", mode: "lines", x: cv.x, y: cv.y, name: cv.name,
+    line: { color: curveStyle[i % 3].color, width: 1.6, dash: curveStyle[i % 3].dash, shape: "spline", smoothing: 0.4 },
+    hovertemplate: "%{x|%d.%m.}: %{y:.2f}<extra>" + cv.name + "</extra>",
+  }));
+  const el = document.getElementById("seasonal-chart");
+  if (toggle) toggle.addEventListener("change", () => {
+    Plotly.restyle(el, { visible: toggle.checked }, [previousIndex]);
+    document.getElementById("vorjahr-field").value = toggle.checked ? "1" : "";
+    const url = new URL(location.href);
+    if (toggle.checked) url.searchParams.set("vorjahr", "1"); else url.searchParams.delete("vorjahr");
+    history.replaceState(null, "", url);
+  });
+  Plotly.newPlot(el, traces, plotLayout({
+    showlegend: data.curves.length > 0, legend: { orientation: "h", y: 1.08, x: 0 }, shapes, dragmode: "select", selectdirection: "h", hovermode: "x unified",
+    xaxis: { tickformat: "%d. %b", dtick: "M1", gridcolor: c.border, fixedrange: true },
+    yaxis: { gridcolor: c.border, zerolinecolor: c.border, fixedrange: true },
+  }), plotConfig);
+  // Zeitraum mit der Maus aufziehen → Ein- und Ausstieg übernehmen und neu auswerten
+  el.on("plotly_selected", (e) => {
+    if (!e || !e.range) return;
+    const form = document.getElementById("seasonal-form");
+    form.von.value = fmt(e.range.x[0]);
+    form.bis.value = fmt(e.range.x[1]);
+    form.submit();
+  });
+
+  if (data.years.length) {
+    Plotly.newPlot("years-chart", [{
+      type: "bar", x: data.years, y: data.returns,
+      marker: {
+        color: data.returns.map((v, i) => data.running[i] ? "rgba(0,0,0,0)" : (v > 0 ? c.pos : c.neg)),
+        line: { width: data.running.map(r => r ? 2 : 0), color: data.returns.map(v => v > 0 ? c.pos : c.neg) },
+      },
+      hovertemplate: "%{x}: %{y:.2f} %<extra></extra>",
+    }], plotLayout({ xaxis: { dtick: 1, gridcolor: c.border }, yaxis: { ticksuffix: " %", gridcolor: c.border, zerolinecolor: c.muted } }), plotConfig);
+    Plotly.newPlot("equity-chart", [{
+      type: "scatter", mode: "lines", x: data.equity.x, y: data.equity.x.map(() => 100),
+      line: { width: 0 }, hoverinfo: "skip", showlegend: false,
+    }, {
+      type: "scatter", mode: "lines+markers", x: data.equity.x, y: data.equity.y,
+      fill: "tonexty", fillcolor: withAlpha(c.accent, 0.10), fillgradient: goldFade(c),
+      line: { color: c.accent, width: 2.2 }, marker: { size: 5, color: c.accent, line: { width: 1, color: c.surface } },
+      hovertemplate: "%{x}: %{y:.1f}<extra></extra>",
+    }], plotLayout({ showlegend: false, xaxis: { dtick: 1, gridcolor: c.border }, yaxis: { gridcolor: c.border } }), plotConfig);
+  }
+
+  // Zeile im Vergleich der Ausstiege: Stufe ins Formular übernehmen und neu auswerten
+  document.querySelectorAll("tr[data-exit-field]").forEach((row) => {
+    const apply = () => {
+      const form = document.getElementById("seasonal-form");
+      form.elements[row.dataset.exitField].value = row.dataset.exitValue;
+      form.action = "saison#ausstiege";  // nach dem Neuladen wieder beim Vergleich landen
+      form.submit();
+    };
+    row.addEventListener("click", apply);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+  });
+
+  // Zeile in „Ausstiegstag verschieben“: Ausstieg übernehmen und neu auswerten
+  document.querySelectorAll("tr[data-exit-day]").forEach((row) => {
+    const apply = () => {
+      const form = document.getElementById("seasonal-form");
+      form.bis.value = row.dataset.exitDay;
+      form.action = "saison#ausstiegstag";
+      form.submit();
+    };
+    row.addEventListener("click", apply);
+    row.addEventListener("keydown", (e) => { if (e.key === "Enter") apply(); });
+  });
+
+  // Vergleichsdiagramm: Ø Rendite (Balken), schlechtestes Jahr und Trefferquote je Stufe
+  const compareChart = (id, sc, title) => document.getElementById(id) && Plotly.newPlot(id, [
+    { type: "bar", x: sc.levels, y: sc.mean, name: "Ø Rendite", text: sc.hints, textposition: "none", marker: { color: sc.mean.map(v => (v || 0) > 0 ? c.pos : c.neg) }, hovertemplate: "%{x} %{text}: Ø %{y:.2f} %<extra></extra>" },
+    { type: "scatter", mode: "lines+markers", x: sc.levels, y: sc.worst, name: "Schlechtestes", yaxis: "y", line: { color: c.neg, dash: "dot" }, hovertemplate: "%{x}: schlechtestes %{y:.1f} %<extra></extra>" },
+    { type: "scatter", mode: "lines+markers", x: sc.levels, y: sc.hit, name: "Trefferquote", yaxis: "y2", line: { color: c.accent }, hovertemplate: "%{x}: Treffer %{y:.0f} %<extra></extra>" },
+  ], plotLayout({ showlegend: true, legend: { orientation: "h", y: 1.12 }, margin: { l: 50, r: 50, t: 30, b: 50 },
+    yaxis: { ticksuffix: " %", gridcolor: c.border, zerolinecolor: c.muted },
+    xaxis: { type: "category", gridcolor: c.border, automargin: true, title: { text: title, standoff: 8 } },
+    yaxis2: { overlaying: "y", side: "right", ticksuffix: " %", range: [0, 100], showgrid: false } }), plotConfig);
+  compareChart("exit-chart", {{ exit_chart|tojson }}, {{ compare.label|tojson }});
+  compareChart("shift-chart", {{ shift_chart|tojson }}, "Ausstiegstag");
+  Plotly.newPlot("months-chart", [{
+    type: "bar", x: months, y: monthly.map(m => m.mean), name: "Ø Rendite",
+    marker: { color: monthly.map(m => (m.mean || 0) > 0 ? c.pos : c.neg) },
+    text: monthly.map(m => m.hit_rate === null ? "" : Math.round(m.hit_rate) + " %"), textposition: "outside",
+    hovertemplate: "%{x}: Ø %{y:.2f} %, Treffer %{text}<extra></extra>",
+  }], plotLayout({ xaxis: { gridcolor: c.border }, yaxis: { ticksuffix: " %", gridcolor: c.border, zerolinecolor: c.muted } }), plotConfig);
+})();
+</script>
+{% endif %}
+{% endblock %}

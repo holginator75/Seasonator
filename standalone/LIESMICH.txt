@@ -1,0 +1,70 @@
+Seasonator
+==========
+
+Saisonale Auswertungen von Aktien, ETFs und Rohstoffen: fester Ein- und Ausstiegstag in jedem
+Jahr, Stop-Loss-Vergleich und Strategien aus mehreren saisonalen Positionen. Das Programm läuft
+auf deinem Rechner und wird im Browser bedient. Alle Daten (Kurse, Merkliste, gespeicherte
+Strategien) liegen in deinem Dokumente-Ordner unter „Seasonator“ – getrennt vom Programm,
+damit sie bei Updates erhalten bleiben. Der genaue Ort steht unten auf jeder Seite. Es wird
+nichts hochgeladen; aus dem Internet geladen werden nur Kurse (Yahoo Finance) und der
+Euro-Dollar-Kurs (FRED).
+
+Voraussetzung
+-------------
+Python 3.11 oder neuer: https://www.python.org/downloads/
+Unter Windows bei der Installation „Add python.exe to PATH“ ankreuzen.
+
+Starten
+-------
+Windows:  Doppelklick auf „Seasonator starten.bat“
+macOS:    Doppelklick auf „Seasonator starten.command“
+          (beim ersten Mal ggf. Rechtsklick › Öffnen, weil die Datei aus dem Internet stammt)
+Linux:    im Terminal in diesem Ordner: sh starten.sh
+
+Beim ersten Start richtet das Programm seine Bibliotheken ein (einige Minuten, Internet nötig)
+und lädt danach die Kurshistorie aller Werte (etwa eine Minute). Der Browser öffnet sich von
+selbst mit http://127.0.0.1:8765/saison. Das schwarze Fenster offen lassen, solange du das
+Programm nutzt; zum Beenden das Fenster schließen.
+
+Bedienung
+---------
+Anstehend          Käufe und Verkäufe der verfolgten Strategien in den nächsten 60 Tagen
+Werte analysieren  Saisonalität eines Werts, Stop-Loss-Vergleich, Tabelle aller Werte
+Strategie planen   mehrere saisonale Positionen als Jahresplan simulieren und speichern
+Gespeicherte       gespeicherte Strategien öffnen, verfolgen oder löschen
+Merkliste          eigene Werte über den Yahoo-Ticker hinzufügen (z. B. SAP.DE, AAPL)
+
+Updates
+-------
+1. Programm beenden (schwarzes Fenster schließen).
+2. Die neue Zip-Datei an dieselbe Stelle entpacken wie die alte und vorhandene Dateien ersetzen
+   lassen. (Ein anderer Ort geht auch; dann richtet sich das Programm einmal neu ein.)
+3. Wie gewohnt starten. Die Versionsnummer steht unten auf der Seite.
+
+Deine Merkliste, Strategien und Kurse bleiben dabei erhalten. Vor dem ersten Start einer neuen
+Version legt das Programm außerdem eine Sicherung der Datenbank an
+(„Seasonator/sicherungen“, die letzten fünf bleiben).
+
+Umstieg von „Tradinator Saison“
+-------------------------------
+Seasonator ist der neue Name von „Tradinator Saison“. Beim ersten Start kopiert Seasonator
+Merkliste, gespeicherte Strategien und Kurse aus „Dokumente/Tradinator Saison“ nach
+„Dokumente/Seasonator“. Der alte Ordner bleibt unverändert; ihn und das alte Programm kannst
+du löschen, sobald in Seasonator alles da ist.
+
+Windows: „Smart App Control“ blockiert die Startdatei
+-----------------------------------------------------
+Dateien aus dem Internet oder aus E-Mails startet Windows mit eingeschaltetem Smart App Control
+nicht. Smart App Control bitte NICHT ausschalten, sondern einmalig die Zip-Datei freigeben:
+1. Rechtsklick auf die Zip-Datei › Eigenschaften › unten bei „Sicherheit“ „Zulassen“ anhaken › OK.
+2. Neu entpacken (an dieselbe Stelle, Dateien ersetzen lassen) und wie gewohnt starten.
+Meldet das Programm danach, dass Windows eine Programmbibliothek blockiert hat, die Meldung
+bitte an den Absender schicken.
+
+Hinweise
+--------
+- Die Kurse stammen von Yahoo Finance (inoffizielle Schnittstelle). Datenfehler sind möglich;
+  auffällige Tagesbewegungen über 20 % zeigt die Seite an.
+- Kurse werden höchstens einmal am Tag neu geladen.
+- Sichern: den Ordner „Dokumente/Seasonator“ kopieren.
+- Vergangene Saisonalität ist keine Garantie für die Zukunft. Keine Anlageberatung.

@@ -1,0 +1,92 @@
+{# Inhalt der Karte „Crash-Indikatoren im Verlauf“ (per HTMX in #indikatoren geladen) #}
+{% macro yl(y) %}{{ y }}{% if wraps %}/{{ '%02d'|format((y + 1) % 100) }}{% endif %}{% endmacro %}
+{% macro nav(link, text, label) %}<a class="button secondary small-btn" href="{{ link[1] }}" hx-get="{{ link[0] }}" hx-target="#indikatoren" hx-push-url="{{ link[1] }}" aria-label="{{ label }}">{{ text }}</a>{% endmacro %}
+<h2>Crash-Indikatoren im Verlauf <span class="muted small">{{ watch.symbol }} · Warnphasen je Jahr rund um den Zeitraum</span></h2>
+{% if error %}
+<p class="issue">{{ error }}</p>
+{% else %}
+{% set r = view.result %}
+<div class="controls indicator-nav">
+  {% if prev %}{{ nav(prev, '‹', 'Vorheriges Jahr') }}{% endif %}
+  <label>Jahr
+    <select id="indicator-year" onchange="const o = this.selectedOptions[0]; htmx.ajax('GET', o.dataset.card, { target: '#indikatoren' }); history.pushState(null, '', o.dataset.page);">
+      {% for y, card, page in years %}<option value="{{ y }}" data-card="{{ card }}" data-page="{{ page }}"{{ ' selected' if y == view.year }}>{{ yl(y) }}</option>{% endfor %}
+    </select>
+  </label>
+  {% if next %}{{ nav(next, '›', 'Nächstes Jahr') }}{% endif %}
+</div>
+
+{% set warned = view.rows|selectattr('at_entry')|list %}
+{% set later = view.rows|rejectattr('at_entry')|selectattr('first')|list %}
+<p class="indicator-lead">
+  <strong>{{ yl(view.year) }}</strong>, Zeitraum {{ view.entry.strftime('%d.%m.%Y') }} – {{ view.exit.strftime('%d.%m.%Y') }}:
+  {% if r %}Rendite <span class="{{ 'pos' if r.return_pct > 0 else 'neg' }}">{{ '+' if r.return_pct > 0 }}{{ r.return_pct|de(1) }} %</span>{% if r.running %} (laufend){% endif %}.{% endif %}
+  {% if warned %}Beim Einstieg warnten: {% for x in warned %}<strong>{{ x.indicator.label }}</strong>{{ ', ' if not loop.last }}{% endfor %}.{% else %}Beim Einstieg warnte kein Indikator.{% endif %}
+  {% if later %}Im Zeitraum kamen hinzu: {% for x in later %}{{ x.indicator.label }} (ab {{ x.first.strftime('%d.%m.') }}){{ ', ' if not loop.last }}{% endfor %}.{% endif %}
+</p>
+
+<div id="indicator-chart" class="chart" style="height: {{ 300 + chart.labels|length * 24 }}px" role="img" aria-label="Kursverlauf {{ watch.symbol }} {{ yl(view.year) }} mit Warnphasen der Crash-Indikatoren"></div>
+<p class="muted small">Oben Kurs ({{ watch.currency or 'Handelswährung' }}) mit 200-Tage-Schnitt, gepunktet umrandet der saisonale Zeitraum. Unten je Indikator die Tage mit Warnung (rot). Eine Warnung gilt ab dem Schluss des Tages, an dem sie bekannt war.</p>
+
+<div class="table-wrap">
+  <table class="indicator-table">
+    <thead><tr><th class="left">Indikator</th><th class="left" title="Warnung am Schluss vor dem Einstieg: der Crash-Schutz hätte den Kauf ausgesetzt">Beim Einstieg</th><th title="Anteil der Handelstage im Zeitraum mit Warnung">Tage mit Warnung</th><th>Erste Warnung im Zeitraum</th></tr></thead>
+    <tbody>
+    {% for x in view.rows %}
+      <tr>
+        <td class="left"><strong>{{ x.indicator.label }}</strong>{% if x.indicator.guard %} <span class="badge" title="als Crash-Schutz in der Saison-Strategie wählbar">Crash-Schutz</span>{% endif %}<br><span class="muted small">{{ x.indicator.hint }}</span></td>
+        <td class="left">{% if x.at_entry %}<span class="badge guard-badge">Warnung</span>{% else %}<span class="muted">keine</span>{% endif %}</td>
+        <td>{{ (x.share * 100)|de(0) }} %</td>
+        <td>{{ x.first.strftime('%d.%m.%Y') if x.first else '–' }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if missing %}<p class="muted small">Nicht verfügbar (Quelle nicht erreichbar): {{ missing|join(', ') }}.</p>{% endif %}
+
+<h3 class="indicator-overview-head">Alle Jahre im Überblick</h3>
+<p class="muted small">● Warnung beim Einstieg · ○ Warnung erst im Zeitraum · leer: keine Warnung. Klick auf ein Jahr zeigt seinen Verlauf.</p>
+<div class="table-wrap">
+  <table class="indicator-overview">
+    <thead><tr><th class="left">Jahr</th><th>Rendite</th>{% for i in indicators %}<th title="{{ i.label }}">{{ i.short }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for row, card, page in overview %}
+      <tr class="{{ 'selected' if row.result.year == view.year }}">
+        <td class="left"><a href="{{ page }}" hx-get="{{ card }}" hx-target="#indikatoren" hx-push-url="{{ page }}">{{ yl(row.result.year) }}</a></td>
+        <td class="{{ 'pos' if row.result.return_pct > 0 else 'neg' }}">{{ '+' if row.result.return_pct > 0 }}{{ row.result.return_pct|de(1) }} %</td>
+        {% for i in indicators %}<td class="indicator-mark">{% if row.at_entry[i.key] %}<span class="neg" title="{{ i.label }}: Warnung beim Einstieg">●</span>{% elif row.during[i.key] %}<span class="muted" title="{{ i.label }}: Warnung im Zeitraum">○</span>{% endif %}</td>{% endfor %}
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+<script>
+(() => {
+  const c = themeColors();
+  const d = {{ chart|tojson }};
+  const fmt = "%{x|%d.%m.%Y}";
+  const traces = [
+    { type: "scatter", mode: "lines", x: d.x, y: d.close, name: "Kurs", line: { color: c.accent, width: 2 },
+      hovertemplate: fmt + ": %{y:,.2f}<extra>Kurs</extra>" },
+    { type: "scatter", mode: "lines", x: d.x, y: d.sma, name: "200-Tage-Schnitt", line: { color: c.muted, width: 1.2, dash: "dot" },
+      hovertemplate: fmt + ": %{y:,.2f}<extra>200-Tage-Schnitt</extra>" },
+    { type: "heatmap", x: d.x, y: d.labels, z: d.z, yaxis: "y2", showscale: false, zmin: 0, zmax: 1, xgap: 0, ygap: 3,
+      colorscale: [[0, withAlpha(c.muted, 0.08)], [1, c.neg]],
+      text: d.z.map((row) => row.map((v) => (v ? "Warnung" : "keine Warnung"))),
+      hovertemplate: fmt + " · %{y}: %{text}<extra></extra>" },
+  ];
+  const shapes = [{ type: "rect", xref: "x", yref: "paper", x0: d.window[0], x1: d.window[1], y0: 0, y1: 1,
+    fillcolor: withAlpha(c.accent, 0.06), line: { width: 1, color: withAlpha(c.accent, 0.5), dash: "dot" } }];
+  const rows = d.labels.length;
+  Plotly.newPlot("indicator-chart", traces, plotLayout({
+    height: 300 + rows * 24, showlegend: false, hovermode: "closest", shapes,
+    margin: { l: 90, r: 12, t: 10, b: 36 },
+    xaxis: { type: "date", tickformat: "%b %Y", nticks: 6, tickangle: 0, fixedrange: true },
+    yaxis: { domain: [0.42, 1], title: { text: "Kurs" }, fixedrange: true },
+    yaxis2: { domain: [0, 0.36], fixedrange: true, showgrid: false, tickfont: { size: 11, color: c.muted } },
+  }), plotConfig);
+})();
+</script>
+{% endif %}

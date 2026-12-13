@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Merkliste · Saison{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Saison</h1>
+    <p class="subtitle">Werte der Merkliste: Sie stehen in den Auswahllisten von „Werte analysieren“ und „Strategie planen“ und in der Tabelle „Alle Werte“. Eigene Werte lassen sich hinzufügen und wieder entfernen.</p>
+  </div>
+</div>
+{% include "_saison_tabs.html" %}
+
+{% if added %}
+<div class="card taken-over" role="status"><p><strong>{{ added.symbol }}</strong> · {{ added.name }} steht jetzt in der Merkliste, die Kurse sind geladen. <a href="saison?symbol={{ added.symbol|urlencode }}">Jetzt analysieren →</a></p></div>
+{% elif removed %}
+<div class="card" role="status"><p><strong>{{ removed }}</strong> wurde aus der Merkliste entfernt. Gespeicherte Strategien mit diesem Wert rechnen weiter, der Wert gilt dort als freier Yahoo-Ticker.</p></div>
+{% endif %}
+
+<form class="card watch-add" method="post" action="saison/werte" data-busy="Kurse werden geladen …">
+  <h2>Wert hinzufügen</h2>
+  <div class="form-grid">
+    <label>Yahoo-Ticker
+      <input name="ticker" value="{{ ticker }}" required autocomplete="off" placeholder="z. B. SAP.DE" aria-describedby="ticker-help">
+    </label>
+    <label class="span-2">Name (optional)
+      <input name="name" value="{{ label }}" maxlength="120" placeholder="wird sonst von Yahoo übernommen">
+    </label>
+    <div><button type="submit">Wert hinzufügen</button></div>
+  </div>
+  {% if error %}<p class="issue" role="alert">{{ error }}</p>{% endif %}
+  <details class="help" id="ticker-help">
+    <summary>Wie finde ich den Yahoo-Ticker?</summary>
+    <p>Den Wert auf finance.yahoo.com suchen; der Ticker steht in Klammern hinter dem Namen. Xetra-Werte enden auf <code>.DE</code> (z. B. <code>EXS1.DE</code>), London auf <code>.L</code>, US-Werte haben kein Kürzel (z. B. <code>AAPL</code>, Klasse-B-Aktien mit Bindestrich: <code>BRK-B</code>). Indizes beginnen mit <code>^</code> (z. B. <code>^GDAXI</code>).</p>
+    <p>Beim Hinzufügen wird die ganze Kurshistorie geladen; das dauert ein paar Sekunden. Die Saison-Strategie rechnet in Euro und kann nur Werte in EUR oder USD verwenden.</p>
+  </details>
+</form>
+
+<div class="card">
+  <h2>Merkliste <span class="muted small">{{ rows|length }} Werte{% if custom_count %}, davon {{ custom_count }} eigene{% endif %}</span></h2>
+  <div class="table-wrap">
+    <table class="sortable">
+      <thead><tr><th class="left">Wert</th><th class="left">Name</th><th class="left">Yahoo-Ticker</th><th class="left">Währung</th><th>Kurse ab</th><th>bis</th><th class="left">Nachbildung vor Auflage</th><th class="left"><span class="sr-only">Aktionen</span></th></tr></thead>
+      <tbody>
+      {% for r in rows %}{% set w = r.watch %}{% set c = r.coverage %}
+        <tr>
+          <td class="left strong"><a href="saison?symbol={{ w.symbol|urlencode }}">{{ w.symbol }}</a></td>
+          <td class="left">{{ w.name }}</td>
+          <td class="left">{{ w.data_symbol }}</td>
+          <td class="left">{{ w.currency or 'unbekannt' }}{% if w.currency not in convertible %} <span class="fill-badge" title="Die Saison-Strategie rechnet in Euro und kann nur EUR- oder USD-Werte umrechnen.">nur Analyse</span>{% endif %}</td>
+          <td>{{ c.first_day.strftime('%d.%m.%Y') if c.first_day else '–' }}</td>
+          <td>{{ c.last_day.strftime('%d.%m.%Y') if c.last_day else '–' }}</td>
+          <td class="left">{{ w.proxy_name or '–' }}</td>
+          <td class="left nowrap">
+            {% if w.custom %}
+            <form method="post" action="saison/werte/{{ w.symbol|urlencode }}/entfernen" class="inline-form" onsubmit='return confirm({{ (w.symbol ~ " aus der Merkliste entfernen?")|tojson }})'><button type="submit" class="danger small-btn" aria-label="{{ w.symbol }} entfernen">Entfernen</button></form>
+            {% else %}<span class="muted small">fest</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted small">„Kurse ab/bis“ zeigt die lokal gespeicherten Kurse; sie werden beim Auswerten höchstens einmal am Tag neu geladen. Feste Werte gehören zur Grundausstattung und lassen sich nicht entfernen.</p>
+</div>
+{% endblock %}

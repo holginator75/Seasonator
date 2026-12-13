@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Gespeicherte Strategien · Seasonator{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Saison</h1>
+    <p class="subtitle">Gespeicherte Strategien öffnen, verfolgen oder löschen. Verfolgte Strategien erscheinen unter „Anstehend“.</p>
+  </div>
+  <a class="button secondary" href="saison/strategie">Neue Strategie planen</a>
+</div>
+{% include "_saison_tabs.html" %}
+
+<div class="card">
+  {% if rows %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th class="left">Name</th><th class="left">Zuletzt geändert</th><th>Positionen</th><th class="left">Verfolgen</th><th class="left"><span class="sr-only">Aktionen</span></th></tr></thead>
+      <tbody>
+      {% for r in rows %}{% set s = r.item %}
+        <tr>
+          <td class="left"><a href="saison/strategie?{{ s.query }}&gespeichert={{ s.name|urlencode }}"><strong>{{ s.name }}</strong></a>
+            {% if r.errors %}<div class="issue">{{ r.errors|join('; ') }}</div>{% endif %}</td>
+          <td class="left">{{ s.updated.strftime('%d.%m.%Y') if s.updated else '–' }}</td>
+          <td>{{ r.legs }}</td>
+          <td class="left">
+            <form method="post" action="saison/strategie/{{ s.id }}/verfolgen" class="inline-form">
+              <input type="hidden" name="an" value="{{ 'nein' if s.tracked else 'ja' }}">
+              {% if s.tracked %}
+              <span class="badge">verfolgt</span> <button type="submit" class="secondary small-btn">Nicht mehr verfolgen</button>
+              {% else %}
+              <button type="submit" class="secondary small-btn"{% if r.errors %} disabled title="Erst die Fehler in der Strategie beheben"{% endif %}>Verfolgen</button>
+              {% endif %}
+            </form>
+          </td>
+          <td class="left nowrap">
+            <a class="button secondary small-btn" href="saison/strategie?{{ s.query }}&gespeichert={{ s.name|urlencode }}">Öffnen</a>
+            <form method="post" action="saison/strategie/{{ s.id }}/loeschen" class="inline-form" onsubmit='return confirm({{ ("Strategie „" ~ s.name ~ "“ löschen?")|tojson }})'><button type="submit" class="danger small-btn">Löschen</button></form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">Noch keine Strategie gespeichert. Unter <a href="saison/strategie">Strategie planen</a> zusammenstellen, berechnen und unten auf der Seite speichern.</p>
+  {% endif %}
+</div>
+{% endblock %}
