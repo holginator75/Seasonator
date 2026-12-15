@@ -55,6 +55,7 @@ Abhängigkeiten zeigen nur nach unten: `providers` → `storage`/`db` → `seaso
 
 ## 4. Stand und nächste Schritte
 
+**Stand (15.12.2026, später):** Strategie aus einem eingefügten Link öffnen (B.2).
 **Stand (15.12.2026):** Home-Assistant-Add-on gebaut und auf den Mini-PC kopiert (B.1).
 **Stand (13.12.2026):** Aus dem Tradinator abgetrennt. Alle Saison-Seiten, Paketbau und
 Übernahme der Daten aus „Tradinator Saison“ laufen; Tests aus dem Tradinator übernommen (ohne
@@ -85,6 +86,24 @@ Offen:
 - Geprüft 15.12.2026: Tests, Probelauf im Dienstmodus auf dem PC (Ingress-Präfix in `<base>`,
   Vorbelegung, Version). Auf den Mini-PC kopiert (Version 2026.12.15.0703); Bau und Start in
   Home Assistant noch nicht geprüft.
+
+### B.2 Strategie aus Link öffnen (15.12.2026)
+
+- **Anlass:** Im Add-on zeigt die Adresszeile nur die Home-Assistant-Adresse; ein kopierter
+  Strategie-Link (z. B. aus dem Tradinator-Add-on) ließ sich nirgends einfügen.
+- **Fachlogik** (`seasonal_link.parse_link`): nimmt einen ganzen Link mit beliebigem Host und
+  Pfad davor (Seasonator, Tradinator, Ingress, Nabu Casa), nur `saison/strategie?…`, nur den
+  Teil ab „?“ oder den Query-String selbst; `&amp;` aus HTML wird korrigiert, `#…` ignoriert.
+  Hinweis-Parameter (`NOT_PLAN`, jetzt hier statt in `web/strategy_plan`) fallen weg, der Name
+  aus `gespeichert`/`vorlage` wird Vorschlag zum Speichern. Verständliche Fehler für leere
+  Eingabe, fehlenden Teil nach „?“, Links auf „Werte analysieren“, andere Seiten und Links ohne
+  Positionen.
+- **Oberfläche:** Karte „Strategie aus Link öffnen“ oben unter „Gespeicherte Strategien“
+  (`POST /saison/strategie/aus-link`). Gültig → Weiterleitung auf „Strategie planen“ mit
+  `aus_link=1` (Hinweis „Aus einem Link geöffnet … noch nicht gespeichert“, Warnung bei
+  vorhandenem gleichem Namen) und `vorlage=<Name>`; ungültig → dieselbe Seite mit Meldung und
+  dem eingegebenen Link.
+- Geprüft 15.12.2026: Tests, Browser (dunkel/hell, 375 px, Fehlerfall und Ingress-Link).
 
 ## A. Entwicklung im Tradinator
 

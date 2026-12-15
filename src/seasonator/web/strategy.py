@@ -144,6 +144,7 @@ def register(
             "saved_name": p.get("gespeichert"),
             "template_name": p.get("vorlage") or p.get("gespeichert"),
             "taken_over": p.get("uebernommen"),
+            "from_link": bool(p.get("aus_link")),
             "example": urlencode(EXAMPLE, doseq=True),
         }
         if not legs or errors:

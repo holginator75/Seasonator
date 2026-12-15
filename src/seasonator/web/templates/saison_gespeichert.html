@@ -4,11 +4,26 @@
 <div class="page-head">
   <div>
     <h1>Saison</h1>
-    <p class="subtitle">Gespeicherte Strategien öffnen, verfolgen oder löschen. Verfolgte Strategien erscheinen unter „Anstehend“.</p>
+    <p class="subtitle">Gespeicherte Strategien öffnen, verfolgen oder löschen, oder eine Strategie aus einem Link öffnen. Verfolgte Strategien erscheinen unter „Anstehend“.</p>
   </div>
   <a class="button secondary" href="saison/strategie">Neue Strategie planen</a>
 </div>
 {% include "_saison_tabs.html" %}
+
+<form class="card link-open" method="post" action="saison/strategie/aus-link">
+  <h2>Strategie aus Link öffnen</h2>
+  <div class="link-open-row">
+    <label class="block link-open-field">Link der Strategie
+      <input name="link" value="{{ link }}" required autocomplete="off" spellcheck="false" placeholder="…/saison/strategie?k=p&amp;w=SXR8&amp;…" aria-describedby="link-help"{% if link_error %} aria-invalid="true"{% endif %}>
+    </label>
+    <div><button type="submit">Strategie öffnen</button></div>
+  </div>
+  {% if link_error %}<p class="issue" role="alert">{{ link_error }}</p>{% endif %}
+  <details class="help" id="link-help">
+    <summary>Woher bekomme ich den Link?</summary>
+    <p>Eine Strategie steht vollständig in ihrem Link. Im Tradinator oder in der früheren „Tradinator Saison“ unter „Gespeicherte Strategien“ mit Rechtsklick auf den Namen „Link-Adresse kopieren“ wählen; auch Links aus Nachrichten funktionieren. Die Strategie öffnet sich zum Prüfen und ist erst gespeichert, wenn du sie unten auf der Seite speicherst.</p>
+  </details>
+</form>
 
 <div class="card">
   {% if rows %}

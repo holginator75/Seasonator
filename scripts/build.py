@@ -47,7 +47,7 @@ LAUNCHERS = {
     "LIESMICH.txt": ("LIESMICH.txt", "\r\n", False),
 }
 EXECUTABLE = 0o755
-NOT_PLAN = ("gespeichert", "uebernommen", "vorlage")  # wie web/strategy_plan.NOT_PLAN
+NOT_PLAN = ("gespeichert", "uebernommen", "vorlage", "aus_link")  # wie seasonal_link.NOT_PLAN
 LOCAL_ONLY = (".venv", "daten")  # entstehen erst beim Start, nie ins Zip
 
 

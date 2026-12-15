@@ -57,6 +57,7 @@
 {% include "_saison_tabs.html" %}
 
 {% if saved_name %}<div class="card"><p>Gespeichert als <strong>{{ saved_name }}</strong>. Unter <a href="saison/gespeichert">Gespeicherte Strategien</a> kannst du sie verfolgen; dann erscheinen ihre Käufe und Verkäufe unter „Anstehend“.</p></div>{% endif %}
+{% if from_link %}<div class="card taken-over" role="status"><p>Aus einem Link geöffnet{% if template_name %}: <strong>{{ template_name }}</strong>{% endif %}. Die Strategie ist berechnet, aber <strong>noch nicht gespeichert</strong> – unten unter „Strategie speichern“ ablegen{% if template_name and template_name in saved|map(attribute='name')|list %}. Eine gespeicherte Strategie mit diesem Namen gibt es schon; Speichern unter demselben Namen ersetzt sie{% endif %}.</p></div>{% endif %}
 {% if taken_over %}<div class="card taken-over"><p>Aus der Saisonalität übernommen: <strong>{{ taken_over }}</strong>. Die Strategie ist neu berechnet, aber <strong>noch nicht gespeichert</strong>{% if template_name %} – unten unter „{{ template_name }}“ speichern, um die gespeicherte Fassung zu ersetzen{% endif %}.</p></div>{% endif %}
 
 <datalist id="symbols">{% for w in watchlist %}<option value="{{ w.symbol }}">{{ w.name }}</option>{% endfor %}</datalist>

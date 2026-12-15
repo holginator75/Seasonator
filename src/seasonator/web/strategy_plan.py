@@ -26,6 +26,7 @@ from starlette.datastructures import QueryParams
 
 from seasonator import seasonal, seasonal_cycle, seasonal_guard
 from seasonator import seasonal_strategy as strat
+from seasonator.seasonal_link import NOT_PLAN
 from seasonator.web.seasonal import parse_days, parse_pct
 
 
@@ -107,7 +108,6 @@ def cycle_params(leg: strat.Leg) -> list[tuple[str, str]]:
     return [("zyklus", k) for k in seasonal_cycle.keys(leg.cycle)]
 
 
-NOT_PLAN = ("gespeichert", "uebernommen", "vorlage")  # Hinweise, nicht Teil der Strategie
 # Farben für die Werte im Jahresplan (Serien-Tokens, hell und dunkel abgestimmt)
 PALETTE = tuple(f"var(--series-{i})" for i in range(1, 13))  # Tokens in style.css
 YEAR_DAYS = 365

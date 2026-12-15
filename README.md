@@ -15,7 +15,7 @@ Architektur, Entscheidungen und Entwicklungsgeschichte: [docs/architektur.md](do
 | Anstehend | Käufe und Verkäufe der verfolgten Strategien in den nächsten 60 Tagen |
 | Werte analysieren | Saisonalität eines Werts, Ausstiegsregeln, Crash-Indikatoren, Tabelle aller Werte |
 | Strategie planen | mehrere saisonale Positionen als Jahresplan simulieren und speichern |
-| Gespeicherte | gespeicherte Strategien öffnen, verfolgen oder löschen |
+| Gespeicherte | gespeicherte Strategien öffnen, verfolgen, löschen; Strategie aus einem Link öffnen |
 | Merkliste | eigene Werte über den Yahoo-Ticker hinzufügen |
 
 ## Entwicklung

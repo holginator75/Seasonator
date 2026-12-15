@@ -1,5 +1,6 @@
 """Bereich „Saison“: Reiter Anstehend und Gespeicherte Strategien (Werte analysieren und
-Strategie planen liegen in `web/seasonal.py` bzw. `web/strategy.py`).
+Strategie planen liegen in `web/seasonal.py` bzw. `web/strategy.py`), dazu „Strategie aus Link
+öffnen“.
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from seasonator import seasonal
 from seasonator.config import Config
 from seasonator.db.models import SeasonalStrategy
 from seasonator.seasonal_data import MAX_AGE_DAYS, guard_statuses
+from seasonator.seasonal_link import parse_link
 from seasonator.seasonal_strategy import Leg
 from seasonator.seasonal_upcoming import (
     HORIZON_DAYS,
@@ -100,8 +102,7 @@ def register_season(
             guards=guards,
         )  # fmt: skip
 
-    @app.get("/saison/gespeichert", response_class=HTMLResponse)
-    def saved_page(request: Request):
+    def saved_page_response(request: Request, link: str = "", link_error: str | None = None):
         rows = []
         with sessions() as s:
             watches = all_watches(s)
@@ -110,8 +111,27 @@ def register_season(
             rows.append({"item": item, "legs": len(plan.legs), "errors": errors})
         return render(
             request, "saison_gespeichert.html", active="saison-gespeichert",
-            rows=rows,
+            rows=rows, link=link, link_error=link_error,
         )  # fmt: skip
+
+    @app.get("/saison/gespeichert", response_class=HTMLResponse)
+    def saved_page(request: Request):
+        return saved_page_response(request)
+
+    @app.post("/saison/strategie/aus-link", response_class=HTMLResponse)
+    async def open_link(request: Request):
+        """Eingefügten Link prüfen und die Strategie (noch ungespeichert) öffnen."""
+        form = parse_qs((await request.body()).decode("utf-8"), keep_blank_values=True)
+        text = form.get("link", [""])[-1]
+        try:
+            linked = parse_link(text)
+        except ValueError as exc:
+            return saved_page_response(request, text, str(exc))
+        hints = [("aus_link", "1")] + ([("vorlage", linked.name)] if linked.name else [])
+        prefix = getattr(request.state, "ingress", "")
+        return RedirectResponse(
+            f"{prefix}/saison/strategie?{linked.query}&{urlencode(hints)}", 303
+        )
 
     @app.post("/saison/strategie/{item_id}/verfolgen")
     async def track(request: Request, item_id: int):

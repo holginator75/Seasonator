@@ -524,6 +524,11 @@ a.plan-box:hover { filter: brightness(1.12); outline: 2px solid var(--text); }
 .remove-btn { width: 28px; height: 28px; }
 .remove-btn:hover { color: var(--neg); border-color: var(--neg); }
 
+/* Strategie aus Link öffnen (Gespeicherte Strategien) */
+.link-open-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+label.block.link-open-field { flex: 1 1 320px; min-width: 0; margin-bottom: 0; }
+.link-open .issue { margin: 8px 0 0; }
+
 /* Watchlist: KI-Einschätzung */
 .ai-card h3 { margin: 16px 0 8px; font-size: 15px; }
 .ai-card ul { margin: 0; padding-left: 20px; }
