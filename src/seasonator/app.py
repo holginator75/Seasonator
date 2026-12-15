@@ -4,7 +4,9 @@ Läuft ohne Schlüssel; Kurse kommen von Yahoo, der Wechselkurs von FRED. Alle D
 Merkliste, gespeicherte Strategien) liegen im Datenordner (`--daten`, sonst `DATA_DIR`, sonst
 `Dokumente/Seasonator`).
 
-Start: `python -m seasonator --daten <ordner>`; öffnet den Browser selbst.
+Start: `python -m seasonator --daten <ordner>`; öffnet den Browser selbst. Im
+Home-Assistant-Add-on: `--host 0.0.0.0 --port 8099` (fester Port, kein Browser, Ingress-Präfix aus
+dem Header `X-Ingress-Path`).
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import PlainTextResponse, RedirectResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
@@ -46,6 +48,7 @@ from seasonator.web.render import make_render, setup_templates
 
 log = logging.getLogger(__name__)
 
+LOCAL_HOST = "127.0.0.1"
 APP_ID = "seasonator"  # Antwort von /kennung: läuft schon eine Instanz?
 DEFAULT_PORT = 8765
 PORT_TRIES = 10
@@ -92,6 +95,17 @@ def create_app(
 
     app = FastAPI(title="Seasonator", docs_url=None, redoc_url=None, lifespan=lifespan)
     app.state.preloader = loader
+
+    @app.middleware("http")
+    async def ingress_prefix(request: Request, call_next):
+        """Home-Assistant-Ingress: Präfix (z. B. /api/hassio_ingress/<token>) für Links merken.
+
+        Bewusst nicht als `root_path`: Das Routing (auch der statischen Dateien) arbeitet mit dem
+        Pfad ohne Präfix, so wie Ingress ihn weiterreicht.
+        """
+        request.state.ingress = request.headers.get("X-Ingress-Path", "").rstrip("/")
+        return await call_next(request)
+
     templates = setup_templates(
         app, preload=loader, app_version=version, data_dir=str(config.data_dir)
     )
@@ -131,8 +145,9 @@ def port_free(port: int) -> bool:
     return True
 
 
-def load_seed() -> dict | None:
-    path = Path(__file__).resolve().parent.parent / SEED_FILE
+def load_seed(path: Path | None = None) -> dict | None:
+    """Vorbelegung aus `path`, sonst `vorbelegung.json` neben dem Paket (Zip zum Weitergeben)."""
+    path = path or Path(__file__).resolve().parent.parent / SEED_FILE
     if not path.exists():
         return None
     return json.loads(path.read_text(encoding="utf-8"))
@@ -154,12 +169,25 @@ def main(argv: list[str] | None = None) -> None:
         "Strategien und Kurse beim ersten Start kopiert werden (Standard: "
         "Dokumente/Tradinator Saison)",
     )
+    parser.add_argument(
+        "--vorbelegung", type=Path, help="Merkliste und Strategien für eine neue Datenbank (JSON)"
+    )
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument(
+        "--host",
+        default=LOCAL_HOST,
+        help="Adresse (Add-on: 0.0.0.0; dann fester Port und kein Browser)",
+    )
     parser.add_argument("--kein-browser", action="store_true", help="Browser nicht öffnen")
     args = parser.parse_args(argv)
     logging.basicConfig(
-        level=logging.INFO, stream=sys.stdout, format="%(asctime)s %(levelname)s %(message)s"
+        level=os.getenv("LOG_LEVEL", "INFO").upper(),
+        stream=sys.stdout,
+        format="%(asctime)s %(levelname)s %(message)s",
     )
+    if args.host != LOCAL_HOST:
+        serve(args)
+        return
     if running_instance(args.port):
         url = f"http://127.0.0.1:{args.port}/saison"
         print(f"Seasonator läuft schon – öffne {url}", flush=True)
@@ -172,11 +200,7 @@ def main(argv: list[str] | None = None) -> None:
 
     import uvicorn
 
-    data_dir = data_dir_from(args.daten)
-    adopt_old_data(args.uebernehmen or old_data_dir(), data_dir)
-    version = read_version()
-    backup_on_update(data_dir, version)
-    app = create_app(Config(data_dir=data_dir), load_seed(), version=version)
+    data_dir, app, version = prepare(args)
     url = f"http://127.0.0.1:{port}/saison"
     print(
         f"\nSeasonator (Version {version}) läuft unter {url}\n"
@@ -186,7 +210,26 @@ def main(argv: list[str] | None = None) -> None:
     )
     if not args.kein_browser:
         threading.Timer(1.5, webbrowser.open, args=(url,)).start()
-    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+    uvicorn.run(app, host=LOCAL_HOST, port=port, log_level="warning")
+
+
+def prepare(args: argparse.Namespace) -> tuple[Path, FastAPI, str]:
+    """Datenordner bestimmen, alte Daten übernehmen, bei neuer Version sichern, App anlegen."""
+    data_dir = data_dir_from(args.daten)
+    adopt_old_data(args.uebernehmen or old_data_dir(), data_dir)
+    version = read_version()
+    backup_on_update(data_dir, version)
+    app = create_app(Config(data_dir=data_dir), load_seed(args.vorbelegung), version=version)
+    return data_dir, app, version
+
+
+def serve(args: argparse.Namespace) -> None:
+    """Betrieb als Dienst (Add-on): fester Port, kein Browser, keine Suche nach Instanzen."""
+    import uvicorn
+
+    data_dir, app, version = prepare(args)
+    log.info("Seasonator %s auf %s:%d, Daten in %s", version, args.host, args.port, data_dir)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ Weitergabe: Das Zip (`scripts/build.py`) läuft beim Empfänger auf Windows, mac
 - `src/seasonator/` – Python-Paket (src-Layout), Start mit `python -m seasonator --daten data`
 - `app.py` App und Kommandozeile, `install.py` Datenordner/Übernahme/Sicherung, `start.py` Start des Pakets, `seasonal*.py` Fachlogik, `web/` Oberfläche.
 - `standalone/` – Startskripte und `LIESMICH.txt` fürs Zip; `scripts/build.py` baut es nach `dist/`.
+- `homeassistant/seasonator/` – Home-Assistant-Add-on (Ingress, Port 8099) auf dem Mini-PC; `scripts/build_addon.py --ziel \\homeassistant.fritz.box\addons` kopiert es (in PowerShell), siehe [docs/home-assistant.md](docs/home-assistant.md). Mini-PC: Celeron N4100 **ohne AVX** – Bibliotheken mit kompiliertem Code müssen ohne AVX laufen; RAM ist knapp.
 - Konfiguration nur über `--daten` bzw. `DATA_DIR` und `LOG_LEVEL` (`.env`, siehe `.env.example`).
 
 ## Konventionen

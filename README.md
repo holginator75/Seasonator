@@ -48,6 +48,11 @@ erzeugt `dist/Seasonator.zip` mit Programm, Startskripten (Windows, macOS, Linux
 `LIESMICH.txt`. Beim Empfänger genügt Python ≥ 3.11; das Startskript richtet beim ersten Start
 alles Weitere ein.
 
+## Home Assistant
+
+Seasonator läuft auch als lokales Add-on auf Home Assistant OS (Seitenleiste, von unterwegs über
+Nabu Casa). Anleitung: [docs/home-assistant.md](docs/home-assistant.md).
+
 ## Projektstruktur
 
 ```
@@ -63,7 +68,8 @@ Seasonator/
 │   ├── seasonal*.py      # Fachlogik
 │   └── web/              # Seiten, Templates, Gestaltung
 ├── standalone/           # Startskripte und LIESMICH für das Zip
-├── scripts/build.py      # Zip zum Weitergeben
+├── homeassistant/        # Home-Assistant-Add-on
+├── scripts/              # build.py (Zip), build_addon.py (Add-on)
 ├── tests/
 └── docs/architektur.md
 ```

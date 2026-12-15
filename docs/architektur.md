@@ -55,6 +55,7 @@ Abhängigkeiten zeigen nur nach unten: `providers` → `storage`/`db` → `seaso
 
 ## 4. Stand und nächste Schritte
 
+**Stand (15.12.2026):** Home-Assistant-Add-on gebaut und auf den Mini-PC kopiert (B.1).
 **Stand (13.12.2026):** Aus dem Tradinator abgetrennt. Alle Saison-Seiten, Paketbau und
 Übernahme der Daten aus „Tradinator Saison“ laufen; Tests aus dem Tradinator übernommen (ohne
 die Teile für „Heute“ und Benachrichtigungen).
@@ -64,10 +65,26 @@ Offen:
   (verkaufen, wieder kaufen, Kauf aussetzen; `seasonal_upcoming.guard_actions`,
   `web/season.current_guard_actions`) auf „Heute“ und als Nachricht aufs Handy (A.46). In
   Seasonator fehlt die Anzeige noch – naheliegend als Hinweis oben unter „Anstehend“.
-- **Betrieb auf dem Mini-PC:** Ob Seasonator ein eigenes Home-Assistant-Add-on bekommt (mit
-  Ingress; `render` unterstützt das Präfix schon über `request.state.ingress`), ist offen.
+- **Add-on auf dem Mini-PC installieren und prüfen** (B.1): kopiert, Installation in Home
+  Assistant steht aus.
 - **Aufräumen:** `style.css` und `app.js` enthalten noch Regeln für Tradinator-Seiten;
   `seasonal_strategy.simulate` ist eine lange Funktion (A.42).
+
+### B.1 Home-Assistant-Add-on (15.12.2026)
+
+- Lokales Add-on `homeassistant/seasonator` (Ingress auf Port 8099, Seitenleiste „Seasonator“,
+  keine offenen Ports, keine Optionen außer `log_level`), zusammengestellt mit
+  `scripts/build_addon.py` (Kopie von `src/` und `pyproject.toml`, neue Version nur bei
+  geändertem Inhalt). Anleitung: [home-assistant.md](home-assistant.md).
+- App: Middleware für das Ingress-Präfix (`X-Ingress-Path`), `--host` (ungleich `127.0.0.1` =
+  Dienst mit festem Port ohne Browser), `--vorbelegung <datei>`; Version im Add-on aus
+  `SEASONATOR_VERSION` (setzt `run.py` aus `/app/VERSION`).
+- Vorbelegung des Add-ons: Merkliste und alle Strategien aus `data/seasonator.db` plus die Links
+  aus `data/saison_strategien.txt`. Daten des Tradinator-Add-ons kann Seasonator nicht lesen
+  (getrenntes `/data`); Strategien von dort per Link übernehmen.
+- Geprüft 15.12.2026: Tests, Probelauf im Dienstmodus auf dem PC (Ingress-Präfix in `<base>`,
+  Vorbelegung, Version). Auf den Mini-PC kopiert (Version 2026.12.15.0703); Bau und Start in
+  Home Assistant noch nicht geprüft.
 
 ## A. Entwicklung im Tradinator
 

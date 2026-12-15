@@ -1,6 +1,7 @@
 """Installation: Version, Datenordner, Übernahme alter Daten und Sicherung bei Updates.
 
-- **Version:** steht in `app/VERSION` (schreibt `scripts/build.py`); sonst „Entwicklung“.
+- **Version:** im Add-on aus `SEASONATOR_VERSION`, im Zip aus `app/VERSION` (schreibt
+  `scripts/build.py`); sonst „Entwicklung“.
 - **Datenordner:** fest im Benutzerordner (`Dokumente/Seasonator`), unabhängig davon, wohin eine
   neue Version entpackt wird.
 - **Übernahme:** Ist der Datenordner noch leer, werden Merkliste, Strategien und Kurse aus einem
@@ -14,6 +15,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import shutil
 import sqlite3
 from datetime import datetime
@@ -39,6 +41,9 @@ PRICE_DIRS = ("yahoo", "fred")  # unter history/; mehr braucht Seasonator nicht
 
 
 def read_version(app_dir: Path = APP_DIR) -> str:
+    """`SEASONATOR_VERSION` (Add-on), sonst `app/VERSION` (Zip), sonst „Entwicklung“."""
+    if env := os.getenv("SEASONATOR_VERSION"):
+        return env.strip()
     path = app_dir / VERSION_FILE
     return path.read_text("utf-8").strip() if path.is_file() else DEV_VERSION
 

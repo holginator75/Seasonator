@@ -1,0 +1,21 @@
+# Home-Assistant-Add-on „Seasonator“ (lokales Add-on, siehe docs/home-assistant.md).
+# Die Version setzt scripts/build_addon.py beim Zusammenstellen automatisch.
+name: Seasonator
+version: "0.0.0"
+slug: seasonator
+description: Saisonale Auswertungen und Strategien für Aktien, ETFs und Rohstoffe
+url: https://github.com/holginator75/Seasonator
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:calendar-month
+panel_title: Seasonator
+options:
+  log_level: info
+schema:
+  log_level: list(debug|info|warning|error)
