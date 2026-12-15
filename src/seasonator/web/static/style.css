@@ -437,6 +437,10 @@ a.plan-box:hover { filter: brightness(1.12); outline: 2px solid var(--text); }
 .back-card h2 { margin-bottom: 4px; }
 .back-card p { margin: 0; max-width: 90ch; }
 .taken-over { border: 2px solid var(--pos); }
+.link-save { display: flex; flex-direction: column; gap: 8px; }
+.link-save p { margin: 0; }
+.link-save .inline-form { flex-wrap: wrap; }
+.link-save .inline-form input { flex: 1 1 220px; max-width: 360px; min-width: 0; }
 
 /* Seitenkopf und Spalten (Heute, System, Suche) */
 .page-head { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; justify-content: space-between; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border); position: relative; }

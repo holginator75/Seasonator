@@ -65,6 +65,19 @@ def test_open_link_page_flow(client_factory):
     opened = client.get(target.removeprefix("/api/hassio_ingress/neu"))
     assert "Aus einem Link geöffnet" in opened.text and "noch nicht gespeichert" in opened.text
     assert 'value="Winter"' in opened.text  # Name zum Speichern vorgeschlagen
+    # Speichern direkt im Hinweis oben, nicht erst ganz unten auf der Seite
+    head = opened.text.split("Aus einem Link geöffnet", 1)[1].split("</div>", 1)[0]
+    assert "Strategie speichern</button>" in head and 'name="query"' in head
+    saved = client.post(
+        "/saison/strategie/speichern",
+        content=f"name=Winter&query={quote(QUERY)}",
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+    )
+    assert "Gespeichert als <strong>Winter</strong>" in saved.text
+    again = client.get(f"/saison/strategie?{QUERY}&aus_link=1&vorlage=Winter").text
+    assert "gibt es schon" in again
+    broken = client.get("/saison/strategie?k=p&w=SXR8&v=99.99.&b=30.4.&a=100&aus_link=1").text
+    assert "Speichern geht erst" in broken and "Strategie speichern</button>" not in broken
     bad = client.post(
         "/saison/strategie/aus-link",
         content="link=http%3A%2F%2Fx%2Fsaison%3Fsymbol%3DSXR8",

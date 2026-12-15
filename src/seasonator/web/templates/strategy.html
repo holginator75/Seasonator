@@ -57,7 +57,22 @@
 {% include "_saison_tabs.html" %}
 
 {% if saved_name %}<div class="card"><p>Gespeichert als <strong>{{ saved_name }}</strong>. Unter <a href="saison/gespeichert">Gespeicherte Strategien</a> kannst du sie verfolgen; dann erscheinen ihre Käufe und Verkäufe unter „Anstehend“.</p></div>{% endif %}
-{% if from_link %}<div class="card taken-over" role="status"><p>Aus einem Link geöffnet{% if template_name %}: <strong>{{ template_name }}</strong>{% endif %}. Die Strategie ist berechnet, aber <strong>noch nicht gespeichert</strong> – unten unter „Strategie speichern“ ablegen{% if template_name and template_name in saved|map(attribute='name')|list %}. Eine gespeicherte Strategie mit diesem Namen gibt es schon; Speichern unter demselben Namen ersetzt sie{% endif %}.</p></div>{% endif %}
+{% if from_link %}{% set name_taken = template_name and template_name in saved|map(attribute='name')|list %}
+<div class="card taken-over link-save" role="status">
+  <p>Aus einem Link geöffnet{% if template_name %}: <strong>{{ template_name }}</strong>{% endif %}. Die Strategie ist <strong>noch nicht gespeichert</strong>.</p>
+  {% if result %}
+  <form class="inline-form" method="post" action="saison/strategie/speichern">
+    <input type="hidden" name="query" value="{{ query }}">
+    <label class="sr-only" for="link-save-name">Name der Strategie</label>
+    <input id="link-save-name" name="name" placeholder="Name" required maxlength="120" value="{{ template_name or '' }}">
+    <button type="submit">Strategie speichern</button>
+  </form>
+  {% if name_taken %}<p class="muted">Eine gespeicherte Strategie mit diesem Namen gibt es schon; Speichern unter demselben Namen ersetzt sie. Für eine Kopie einen anderen Namen wählen.</p>{% endif %}
+  {% else %}
+  <p class="issue">Speichern geht erst, wenn die Strategie ohne Fehler rechnet – siehe Meldungen unten. Fehlt ein Wert, ihn zuerst unter „Merkliste“ hinzufügen und den Link erneut öffnen.</p>
+  {% endif %}
+</div>
+{% endif %}
 {% if taken_over %}<div class="card taken-over"><p>Aus der Saisonalität übernommen: <strong>{{ taken_over }}</strong>. Die Strategie ist neu berechnet, aber <strong>noch nicht gespeichert</strong>{% if template_name %} – unten unter „{{ template_name }}“ speichern, um die gespeicherte Fassung zu ersetzen{% endif %}.</p></div>{% endif %}
 
 <datalist id="symbols">{% for w in watchlist %}<option value="{{ w.symbol }}">{{ w.name }}</option>{% endfor %}</datalist>
@@ -271,7 +286,7 @@
 
 <div class="grid grid-2">
   {% if result %}
-  <form class="card" method="post" action="saison/strategie/speichern">
+  <form class="card" id="speichern" method="post" action="saison/strategie/speichern">
     <h2>Strategie speichern</h2>
     <input type="hidden" name="query" value="{{ query }}">
     <div class="inline-form"><input name="name" placeholder="Name" required maxlength="120" value="{{ template_name or '' }}"><button type="submit">Speichern</button></div>

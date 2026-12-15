@@ -104,6 +104,9 @@ Offen:
   vorhandenem gleichem Namen) und `vorlage=<Name>`; ungültig → dieselbe Seite mit Meldung und
   dem eingegebenen Link.
 - Geprüft 15.12.2026: Tests, Browser (dunkel/hell, 375 px, Fehlerfall und Ingress-Link).
+- Nachgebessert: Der Hinweis „Aus einem Link geöffnet“ enthält das Speicherfeld selbst (Name
+  vorbelegt), weil „Strategie speichern“ ganz unten unter allen Ergebnissen kaum zu finden war.
+  Rechnet die Strategie nicht, erklärt er, warum Speichern noch nicht geht.
 
 ## A. Entwicklung im Tradinator
 
